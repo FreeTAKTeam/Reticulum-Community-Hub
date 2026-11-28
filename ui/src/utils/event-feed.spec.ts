@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildEventCallsignLookup, resolveEventFeedMessage } from "./event-feed";
-import type { ClientEntry, TeamMemberRecord } from "../api/types";
+import type { ClientEntry, TeamMemberRecord } from "../types/api";
 
 describe("event feed callsign formatting", () => {
   const members: TeamMemberRecord[] = [

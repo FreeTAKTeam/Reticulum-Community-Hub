@@ -20,7 +20,14 @@
      "severity": "error", "rationale": "FRONTEND_ENGINEERING_PRINCIPLES.md section 2: route screens are reached through the router, never deep-imported by reusable code"}
   ],
   "cycles": {"severity": "error"},
-  "exceptions": [],
+  "exceptions": [
+    {"rule": "transport-not-on-store", "from": "ui/src/api", "to": "ui/src/stores",
+     "owner": "RCH maintainers", "expires": "2027-02-28",
+     "rationale": "out of scope for #383 (no auth/networking change): api/client.ts and api/ws.ts read auth headers, request identity, URL resolution and set auth/online status through stores/connection. Supplying that state through the client boundary changes authentication and networking code"},
+    {"rule": "layer-order", "from": "ui/src/api", "to": "ui/src/stores",
+     "owner": "RCH maintainers", "expires": "2027-02-28",
+     "rationale": "same edge as transport-not-on-store (api/client.ts:1, api/ws.ts:2), deferred by #383"}
+  ],
   "expired_exception_severity": "error",
   "frdp_coupled_severity": "warning"
 }

@@ -1,4 +1,4 @@
-import type { ClientEntry, EventEntry, IdentityEntry, RemPeerEntry, TeamMemberRecord } from "../api/types";
+import type { ClientEntry, EventEntry, IdentityEntry, RemPeerEntry, TeamMemberRecord } from "../types/api";
 
 const IDENTITY_METADATA_KEYS = new Set([
   "announced_identity_hash",
