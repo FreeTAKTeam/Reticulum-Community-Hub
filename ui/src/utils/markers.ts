@@ -1,6 +1,6 @@
 import { computed } from "vue";
 import { ref } from "vue";
-import type { MarkerSymbolEntry } from "../api/types";
+import type { MarkerSymbolEntry } from "../types/api";
 
 export type MarkerSymbolSet = "napsg" | "mdi";
 

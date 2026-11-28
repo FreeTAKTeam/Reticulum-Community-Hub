@@ -1,4 +1,4 @@
-import type { TelemetryEntry } from "../api/types";
+import type { TelemetryEntry } from "../types/api";
 import { resolveIdentityLabel } from "./identity";
 
 export interface TelemetryMarker {

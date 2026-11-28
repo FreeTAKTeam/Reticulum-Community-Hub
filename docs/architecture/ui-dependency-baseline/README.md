@@ -1,6 +1,7 @@
 # RCH UI dependency baseline and module boundary policy
 
-Verified baseline for the Vue/TypeScript UI in `ui/` (#382, UI Architecture 1/5).
+Verified baseline for the Vue/TypeScript UI in `ui/` (#382, UI Architecture 1/5), and the
+generic boundary and cycle fixes (#383, #384; UI Architecture 2/5 and 3/5).
 Source assessment: FreeTAKTeam/R3AKT `docs/architecture/assessment-2026-11-28`.
 The tooling is ported from REM (`reticulum_mobile_emergency_management`, #386).
 Report-only: nothing here gates CI. The gate is #386 (UI Architecture 5/5).
@@ -11,6 +12,7 @@ Report-only: nothing here gates CI. The gate is #386 (UI Architecture 5/5).
 | --- | --- |
 | `rch-ui.policy.json` | Proposed module policy (`archgraph/policy/v1`), reviewed against `FRONTEND_ENGINEERING_PRINCIPLES.md` |
 | `before/` | Pinned baseline at revision `ad2e2e0a80e171a3fc195aea96b6b195803cd5da` (main, clean tree) |
+| `after/` | Same analysis after #383 and #384, at commit `d5abe8b` (clean tree; `validation.json` → `metadata.source`) |
 | `before/graph.json` | Directory-level graph (`archgraph/graph/v1`), every edge with file:line evidence |
 | `before/dsm.csv`, `dsm-reordered.csv`, `components.csv`, `groups.csv` | archgraph `analyze` output: DSM sorted by id, DSM providers-first with cycles as blocks, fan-in/out, per-layer cohesion/coupling with denominators |
 | `before/validation.json` | archgraph `validate` report: findings with evidence, input SHA-256 |
@@ -28,6 +30,7 @@ Needs [archgraph](https://github.com/FreeTAKTeam/archgraph) 0.1.0 (tag `v0.1.0`)
 git worktree add --detach /tmp/rch-pin ad2e2e0a80e171a3fc195aea96b6b195803cd5da
 ln -s "$PWD/ui/node_modules" /tmp/rch-pin/ui/node_modules   # or npm --prefix /tmp/rch-pin/ui ci
 ARCHGRAPH=archgraph tools/architecture/ui-baseline.sh /tmp/rch-before /tmp/rch-pin
+ARCHGRAPH=archgraph tools/architecture/ui-baseline.sh /tmp/rch-after .      # after/
 node --test tools/architecture/ts-import-graph.test.mjs     # parser fixtures
 ```
 
@@ -160,19 +163,108 @@ not fitted to the graph. Layers, lowest first; a module may depend on its own la
   higher module's contract.
 - **Cycles:** error. **Test code** (`test-*` kinds) may import any layer.
 - `types-are-leaf` and `pages-only-from-router` are new relative to the assessment policy and
-  have 0 findings at the pin. Exceptions: none.
+  have 0 findings at the pin. Exceptions: none at the pin; #383/#384 added three, all for the
+  `api → stores` edge (see [Remaining findings](#remaining-findings-and-exceptions)).
+  `before/validation.json` was produced with the policy as it was at the pin.
 
 ## Findings, classified
 
 | Finding | Edges | Class | Next step |
 | --- | --- | --- | --- |
-| `transport-not-on-store` + `layer-order` `api → stores` | `api/client.ts:1`, `api/ws.ts:2` (runtime) | Generic UI debt, named in the principles appendix | Supply connection/auth state through the client boundary (#383/#384) |
-| `layer-order` `utils → api` | `utils/checklist-create.ts:1` (runtime) | Generic UI debt: an endpoint-building helper in `utils` | Move it next to the API adapter or a composable |
-| `layer-order` `utils → api` | 6 `utils/*` → `api/types` (type-only) | Type-only artifact: shared types owned by the transport module | Move the shared types to `ui/src/types` |
-| `cycle` api/composables/stores/utils | the three rows above | Generic UI debt (follows from them) | Resolved when they are |
-| File cycle `event-map.ts` ↔ `mecp-category-icons.ts` | type-only back-edge | Type-only artifact | Move `MapEventSeverity` to the lower module or `types` |
-| Pages/components import `api` directly (31 + 8 runtime statements) | allowed by layer order | Out of scope here; principles section 3 asks to keep raw endpoint calls out of views | Review in #383 with the page slices |
+| `transport-not-on-store` + `layer-order` `api → stores` | `api/client.ts:1`, `api/ws.ts:2` (runtime) | Generic UI debt, named in the principles appendix | Deferred by #383 under a dated exception (auth/networking) |
+| `layer-order` `utils → api` | `utils/checklist-create.ts:1` (runtime) | Generic UI debt: an endpoint-building helper in `utils` | **Fixed in #383:** moved to `api/` |
+| `layer-order` `utils → api` | 6 `utils/*` → `api/types` (type-only) | Type-only artifact: shared types owned by the transport module | **Fixed in #383:** moved to `types/api.ts` |
+| `cycle` api/composables/stores/utils | the three rows above | Generic UI debt (follows from them) | Reduced to `api`/`composables`/`stores` by #383; dated exception |
+| File cycle `event-map.ts` ↔ `mecp-category-icons.ts` | type-only back-edge | Type-only artifact | **Fixed in #384:** moved to `types/map-events.ts` |
+| Pages/components import `api` directly (31 + 8 runtime statements) | allowed by layer order | Out of scope here; principles section 3 asks to keep raw endpoint calls out of views | Unchanged: allowed by the policy; a per-page review is not a dependency-direction fix |
 | Large pages (`MissionsLegacyPage.vue`, `WebMapPage.vue`, `ChecklistsPage.vue`) | — | Out of scope (size, not dependency direction) | — |
+
+## After #383 and #384
+
+`after/` is the same script and policy run on commit `d5abe8b` (clean tree). Two type
+moves and one helper move; no runtime code changed, no importer outside these files changed.
+
+| Change | Edge removed | Why the edge was unnecessary |
+| --- | --- | --- |
+| `api/types.ts` → `types/api.ts`; `api/types.ts` is now `export type * from "../types/api"` (#383) | 6 type-only `utils → api` (`event-feed`, `event-presentation`, `markers`, `reticulum-interface-schema`, `telemetry-icons`, `telemetry`) | The file holds only `interface`/`type` declarations of the REST contract and imports nothing. It is a shared contract, so it belongs in the leaf `types` layer; owning it in `api` made pure helpers depend on the transport module to read a type. The re-export keeps its 23 remaining importers (stores, components, pages, tests) unchanged |
+| `utils/checklist-create.ts` (+ spec) → `api/checklist-create.ts` (#383) | runtime `utils → api` (`checklist-create.ts:1`) | `resolveChecklistCreateEndpoint` only chooses between two `endpoints` paths: endpoint knowledge, owned by `api/`. Its one importer, `MissionsLegacyPage.vue`, already imports `api` |
+| `MapEventSeverity` → `types/map-events.ts` (#384) | type-only `utils/mecp-category-icons.ts → utils/event-map.ts` | The icon module needed only the severity union, not the event-map projection. Both now import it from `types`; `event-map.ts` re-exports it for `EventLayer.vue` |
+
+Added edges: `utils → types` and `api → types` (both type-only, both downward into the leaf).
+
+### Metrics vs baseline (same extractor, policy and kinds; REM methodology)
+
+| Graph | Before (`ad2e2e0`) | After (`d5abe8b`) |
+| --- | --- | --- |
+| Directory, policy kinds: pairs / density | 30 / 30/110 = 0.273 | 31 / 31/110 = 0.282 |
+| Directory, policy kinds: levels | 6 | 7 |
+| Directory, policy kinds: cycles (members) | 1 (4: api, composables, stores, utils) | 1 (3: api, composables, stores) |
+| Directory, runtime only: pairs / cycles (members) | 29 / 1 (4) | 28 / 1 (3) |
+| File, policy kinds: files / pairs / cycles | 263 / 594 / 1 (2) | 265 / 596 / **0** |
+| File, runtime only: pairs / cycles | 539 / 0 | 539 / 0 |
+| Runtime cross-component import statements | 549 | 551 |
+| Findings (active / suppressed) | 1 error + 3 warnings / 0 | **0** / 3 (dated exceptions) |
+| `utils` fan-out / in a cycle | 1 (`api`) / yes | 1 (`types`) / **no** |
+| Fan-in: `api` / `types` | 7 / 5 | 6 / 7 |
+
+Pair count and density rise by one: two lower-layer edges into `types` replace one upward
+edge into `api`. That is the intended trade (`utils` and `types` leave the cycle; the
+extra DSM level is `utils` now sitting on its own between `types` and `api`), not added
+coupling. The file count rises by the two new `types/` files.
+
+### DSM after (`after/dsm-reordered.csv`, row depends on column)
+
+| | types | utils | api | composables | stores | components | pages | router | ui/src |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **types** | | | | | | | | | |
+| **utils** | type | | | | | | | | |
+| **api** | type | import | | | import | | | | |
+| **composables** | type | import | import+type | | import | | | | |
+| **stores** | import+type | import+type | import+type | import | | | | | |
+| **components** | import+type | import+type | import+type | import | import | | | | |
+| **pages** | import+type | import+type | import+type | import | import+type | import | | | |
+| **router** | import | | import+type | | import | | dynamic | | |
+| **ui/src** | | | import | | import | import | | import | |
+
+Every cell above the diagonal is gone except `api → stores`.
+
+### Remaining findings and exceptions
+
+Classified at both granularities:
+
+- **File level: 0 cycles** with policy kinds (runtime, type-only and dynamic), and 0 runtime.
+  Including test edges (`test-*` kinds) there are also 0 file cycles.
+- **Directory level: 1 SCC, `api` ↔ `stores` (+ `composables`).** It is not a file loop:
+  `api/client.ts` and `api/ws.ts` import `stores/connection.ts`, while `stores/*` and
+  `composables/*` import `api/*` (the intended direction); `stores` ↔ `composables` is
+  same-layer (`useBackendScope`). The only upward edge is `api → stores`.
+
+| Policy exception (`rch-ui.policy.json`) | Edge | Rationale | Owner | Review by |
+| --- | --- | --- | --- | --- |
+| `transport-not-on-store` | `api/client.ts:1`, `api/ws.ts:2` → `stores/connection` | The transport reads auth headers, API key, request identity and URL resolution, and sets auth/online status, through the connection store. Supplying that state through the client boundary (principles appendix) changes authentication and networking code, which #383 excludes | RCH maintainers | 2027-02-28 |
+| `layer-order` `api → stores` | same edge | Same debt | RCH maintainers | 2027-02-28 |
+| `cycle` `api`/`composables`/`stores` | closed only by that edge | Resolved when it is | RCH maintainers | 2027-02-28 |
+
+`api → utils` (`api/client.ts:3`, `api/ws.ts:3` → `utils/transport-security`) points down
+and is allowed; with `utils → api` gone it no longer closes a cycle.
+
+### Test evidence
+
+Run in the worktree before (`aada18f`) and after (`d5abe8b`), same locked `ui/node_modules`:
+
+| Check | Before | After |
+| --- | --- | --- |
+| `npm --prefix ui run lint` | 0 problems | 0 problems |
+| `npm --prefix ui run typecheck` (`vue-tsc --noEmit`) | pass | pass |
+| `npm --prefix ui run test` | 60 files / 285 tests pass | 60 files / 285 tests pass |
+| `npm --prefix ui run build` | pass | pass |
+| `node --test tools/architecture/ts-import-graph.test.mjs` | 4 pass | 4 pass |
+
+The moved helper keeps its spec (`ui/src/api/checklist-create.spec.ts`, 2 tests); the
+moved types are covered by typecheck and the existing `event-map`, `event-layer`,
+`event-feed`, `event-presentation`, `telemetry`, `telemetry-icons`, `markers-store` and
+`reticulum-interface-schema` tests. Counts were taken after `npm --prefix ui ci` in a clean
+checkout.
 
 ## Known limitations
 

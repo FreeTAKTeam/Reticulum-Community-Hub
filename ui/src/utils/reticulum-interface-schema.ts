@@ -1,4 +1,4 @@
-import type { ReticulumInterfaceCapabilities } from "../api/types";
+import type { ReticulumInterfaceCapabilities } from "../types/api";
 
 export type ReticulumInterfaceType =
   | "AutoInterface"

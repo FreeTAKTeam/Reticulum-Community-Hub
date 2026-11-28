@@ -1,4 +1,5 @@
 import type { Feature, FeatureCollection, Point } from "geojson";
+import type { MapEventSeverity } from "../types/map-events";
 import { eventIconId } from "./mecp-category-icons";
 
 const readObject = (value: unknown): Record<string, unknown> | null =>
@@ -6,8 +7,7 @@ const readObject = (value: unknown): Record<string, unknown> | null =>
 
 const readText = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-/** MECP severity, ordered 0 (Mayday) to 3 (Routine); "none" for log entries without an MECP code. */
-export type MapEventSeverity = "mayday" | "urgent" | "safety" | "routine" | "none";
+export type { MapEventSeverity };
 
 export const MAP_EVENT_SEVERITIES: ReadonlyArray<{ key: MapEventSeverity; label: string }> = [
   { key: "mayday", label: "Mayday" },

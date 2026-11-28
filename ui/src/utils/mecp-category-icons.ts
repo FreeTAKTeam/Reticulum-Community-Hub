@@ -1,4 +1,4 @@
-import type { MapEventSeverity } from "./event-map";
+import type { MapEventSeverity } from "../types/map-events";
 
 // Same icon set and colours as REM's event map (apps/mobile/src/utils/mecpCategoryIcons.ts),
 // as path data for a 24x24 box so Canvas Path2D can draw them; circles are written as arcs.
