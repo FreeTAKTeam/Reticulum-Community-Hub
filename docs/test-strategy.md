@@ -19,12 +19,16 @@ npm --prefix ui run build
 npm --prefix ui run test:e2e
 ```
 
-The three Chromium acceptance tests use the production UI bundle and exercise
+The three Chromium session acceptance tests use the production UI bundle and exercise
 login redirection/reload, refusal of missing remote credentials and refusal of
-insecure remote transport. They require no server mock or live credentials and
+insecure remote transport. A fourth, `e2e/sensor-geometry.spec.ts`, runs against the
+Vite dev server with intercepted API fixtures (`playwright.sensor.config.ts`). They require no server mock or live credentials and
 prove frontend session behavior only. Vitest excludes the Playwright directory.
 Browser failures retain traces/screenshots; CI uploads them. They do not prove
 server authorization, message delivery or interoperability.
+
+Recorded baseline results, skipped/flaky status and the before/after template
+for UI architecture PRs: [UI test evidence](architecture/ui-test-evidence/README.md).
 
 Rust checks remain `cargo fmt --all -- --check`,
 `cargo clippy --locked --workspace --all-targets -- -D warnings` and
