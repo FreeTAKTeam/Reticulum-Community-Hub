@@ -1,10 +1,11 @@
 # RCH UI dependency baseline and module boundary policy
 
 Verified baseline for the Vue/TypeScript UI in `ui/` (#382, UI Architecture 1/5), and the
-generic boundary and cycle fixes (#383, #384; UI Architecture 2/5 and 3/5).
+generic boundary and cycle fixes (#383, #384; UI Architecture 2/5 and 3/5), and the
+report-only quality gate (#386, UI Architecture 5/5).
 Source assessment: FreeTAKTeam/R3AKT `docs/architecture/assessment-2026-11-28`.
 The tooling is ported from REM (`reticulum_mobile_emergency_management`, #386).
-Report-only: nothing here gates CI. The gate is #386 (UI Architecture 5/5).
+The gate is report-only: findings never fail CI; only a broken gate does ([Quality gate](#quality-gate-386)).
 
 ## Contents
 
@@ -17,6 +18,8 @@ Report-only: nothing here gates CI. The gate is #386 (UI Architecture 5/5).
 | `before/dsm.csv`, `dsm-reordered.csv`, `components.csv`, `groups.csv` | archgraph `analyze` output: DSM sorted by id, DSM providers-first with cycles as blocks, fan-in/out, per-layer cohesion/coupling with denominators |
 | `before/validation.json` | archgraph `validate` report: findings with evidence, input SHA-256 |
 | `before/file-level/graph.json`, `file-level/components.csv` | File-level graph (`--granularity file`) and its fan-in/out |
+| `final/` | Gate output on the final tree (`graph.json`, `validation.json` with baseline diff, `validation.sarif`, `summary.md`) |
+| `../../../tools/architecture/ui-gate.mjs` | Report-only gate; fixtures in `ui-gate.test.mjs` |
 | `../../../tools/architecture/ts-import-graph.mjs` | Parser-backed extractor; fixtures in `ts-import-graph.test.mjs` |
 | `../../../tools/architecture/ui-baseline.sh` | Reproduces one output directory |
 
@@ -260,11 +263,103 @@ Run in the worktree before (`aada18f`) and after (`d5abe8b`), same locked `ui/no
 | `npm --prefix ui run build` | pass | pass |
 | `node --test tools/architecture/ts-import-graph.test.mjs` | 4 pass | 4 pass |
 
+With the gate (#386, `acc5c59` + gate files): lint 0 problems, 60 files / 285 tests pass,
+build pass, `node --test tools/architecture/*.test.mjs` 10 pass with archgraph 0.1.0
+(5 pass, 5 skipped without it).
+
 The moved helper keeps its spec (`ui/src/api/checklist-create.spec.ts`, 2 tests); the
 moved types are covered by typecheck and the existing `event-map`, `event-layer`,
 `event-feed`, `event-presentation`, `telemetry`, `telemetry-icons`, `markers-store` and
 `reticulum-interface-schema` tests. Counts were taken after `npm --prefix ui ci` in a clean
 checkout.
+
+## Quality gate (#386)
+
+Ported from REM (`tools/architecture/ui-gate.mjs`, REM #390/#395/#397); same flow, RCH
+settings. Run from the repository root; no root `package.json` or new dependency is needed:
+
+```bash
+npm --prefix ui ci                                  # extractor uses the UI's typescript/vue
+ARCHGRAPH=archgraph node tools/architecture/ui-gate.mjs --out architecture-report
+node --test tools/architecture/*.test.mjs           # extractor + gate fixtures
+```
+
+Options: `--baseline <validation.json>` (default `after/validation.json`), `--policy`
+(default `rch-ui.policy.json`), `--today YYYY-MM-DD` (default: the real date, so an expired
+exception shows up as an `expired-exception` finding), `--root`, `--blocking`.
+
+1. Check that archgraph is exactly `archgraph 0.1.0`. CI installs rev `4e8c84b` (tag
+   `v0.1.0`) with `cargo install --locked` and caches it.
+2. Extract the graph (`ui/src`; tests `ui/tests`, `ui/e2e`; no aliases).
+3. Validate against `rch-ui.policy.json` with `after/validation.json` as the baseline.
+4. Write `graph.json`, `validation.json`, `validation.sarif` and `summary.md`, print the
+   summary, and append it to `$GITHUB_STEP_SUMMARY` when set.
+
+The summary lists new findings since the baseline, cyclic groups and new cycles, forbidden
+imports (policy rules), layer-order findings, documented exceptions with owner and expiry,
+unresolved imports, and new/removed edges and resolved findings.
+
+- **Report-only:** exit 0 whatever the findings are.
+- **Broken gate:** exit 2, with a `broken` summary, when archgraph is missing or the wrong
+  version, a source tree is missing (the extractor would otherwise return an empty, clean
+  graph), extraction or parsing fails, the policy is unreadable or invalid, or the
+  validation report cannot be read.
+- **CI:** job `UI / architecture (report-only)` in the existing
+  `.github/workflows/rust-pr-quality.yml` (next to the `UI / <check>` jobs; no new workflow).
+  It runs both test files, then the gate, and uploads `architecture-report/` as the
+  `rch-architecture-ui-gate-<sha>` artifact. The `ui/` build, test and lint scripts are
+  unchanged and do not call archgraph; nothing at runtime depends on it.
+- **Synthetic diagnostics** (`tools/architecture/ui-gate.test.mjs`, 6 tests) build a small
+  `ui/src` tree in a temp directory:
+  - the clean tree matches its own baseline (0 new findings);
+  - adding `types → utils` and a `utils → stores → api → utils` loop reports a new `cycle` and
+    a new `types-are-leaf` (forbidden import) finding, with file and line, and still exits 0;
+  - `--blocking` exits 1 on that regression;
+  - missing archgraph, missing `ui/src`, an unparsable `.vue` file, and an invalid or absent
+    policy each exit 2.
+
+  All but the missing-archgraph test skip when archgraph 0.1.0 is not installed; CI installs it.
+
+### Final results vs baseline
+
+`final/` is the gate on commit `acc5c59` (clean tree; UI source identical to `d5abe8b`, so
+`final/graph.json` equals `after/graph.json` apart from the commit). Comparable with `before/`
+and `after/` (same extractor, policy and `--today 2026-11-28`):
+
+| | `before/` (`ad2e2e0`) | `after/` (`d5abe8b`) | `final/` (`acc5c59`) |
+| --- | --- | --- | --- |
+| Components / directory pairs | 11 / 30 | 11 / 31 | 11 / 31 |
+| Directory cycles (members) | 1 (4) | 1 (3) | 1 (3), under exception |
+| Active findings | 1 error + 3 warnings | 0 | 0 |
+| Suppressed (dated exceptions) | 0 | 3 | 3 |
+| Outcome | `report-only` (1 error) | `pass` | `pass` |
+
+Gate against `after/` (the committed baseline, `final/summary.md`): 0 new findings, 0 new and
+0 removed edges, 0 resolved findings. The same gate against `before/validation.json` reports
+2 new edges (`api → types`, `utils → types`, both type-only and downward), 1 removed edge
+(`utils → api`) and 2 resolved findings (the 4-member cycle and `layer-order utils → api`).
+
+### Deferred findings
+
+- `api → stores` (`api/client.ts:1`, `api/ws.ts:2`) and the `api`/`composables`/`stores`
+  cycle it closes stay under the three dated exceptions (review by 2027-02-28); fixing them
+  changes auth/networking code. From 2027-03-01 the gate reports them as `expired-exception`
+  without failing.
+- Pages/components calling `api` directly and the large pages remain out of scope
+  ([Findings, classified](#findings-classified)).
+- [Known limitations](#known-limitations) of the extractor apply to the gate.
+
+### Switching to blocking
+
+Not done by this change. It needs, in order:
+
+1. Owner approval of the layers, rules and exceptions in `rch-ui.policy.json`, in a PR that
+   says so; each exception `owner` becomes a named maintainer rather than a role.
+2. A separate activation decision: add `--blocking` to the gate step and make the job a
+   required check. With a baseline, only new active error findings fail (archgraph exit 1);
+   existing debt and warnings do not.
+3. Baseline refreshes only on purpose: rerun the gate, copy its `validation.json` over the
+   baseline, and state the reason in the commit.
 
 ## Known limitations
 

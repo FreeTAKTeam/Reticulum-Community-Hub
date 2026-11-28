@@ -1,0 +1,917 @@
+{
+  "metadata": {
+    "tool": "archgraph",
+    "tool_version": "0.1.0",
+    "report_schema": "archgraph/validation/v1",
+    "input_sha256": "d5674d1cb7ae7b394f2b1e59db3101ad99f821891ae5ce6022c535f43d60a491",
+    "source": {
+      "extractor": "ts-import-graph (typescript AST + @vue/compiler-sfc)",
+      "commit": "acc5c59fbb10b74d9835150a71fa44b8413edb74",
+      "dirty": false,
+      "settings": {
+        "aliases": "",
+        "granularity": "directory",
+        "sources": "ui/src",
+        "test_sources": "ui/tests,ui/e2e"
+      },
+      "limitations": [
+        "parser-backed: imports inside comments and strings are ignored; require() and CSS @import are not read",
+        "type-import = `import type`, `export type`, all-`type` named bindings, or `import(\"x\").T` type nodes",
+        "*.test.*/*.spec.* files and --test-source directories give test-* edge kinds",
+        "197 intra-component imports not shown in the DSM; 5 asset imports (css, images) not modelled",
+        "404 third-party import statements to 11 packages not modelled: @maplibre/maplibre-gl-style-spec, @mdi/svg, @playwright/test, geojson, maplibre-gl, markdown-it, node:fs, pinia, vitest, vue, vue-router"
+      ]
+    },
+    "settings": {
+      "blocking": "false",
+      "policy_sha256": "933b5eaa9d2b24205a4fc1dc0f0fc48370120989cdcdd4da159aa1c22e1623ab"
+    }
+  },
+  "today": "2026-11-28",
+  "blocking": false,
+  "outcome": "pass",
+  "counts": {
+    "error": 0,
+    "warning": 0,
+    "note": 0,
+    "suppressed": 3,
+    "new": 0
+  },
+  "findings": [
+    {
+      "rule": "cycle",
+      "severity": "error",
+      "message": "dependency cycle: ui/src/api, ui/src/composables, ui/src/stores",
+      "components": [
+        "ui/src/api",
+        "ui/src/composables",
+        "ui/src/stores"
+      ],
+      "evidence": [
+        {
+          "location": "ui/src/api/client.ts",
+          "line": 1,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/api/ws.ts",
+          "line": 2,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useAssetAssignmentActions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useAssetAssignmentActions.ts",
+          "line": 2,
+          "detail": "import { post } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useAssetAssignmentActions.ts",
+          "line": 3,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useAuditExportActions.ts",
+          "line": 1,
+          "detail": "import { get } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useAuditExportActions.ts",
+          "line": 2,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useChecklistActions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useChecklistActions.ts",
+          "line": 2,
+          "detail": "import { patch as patchRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useChecklistActions.ts",
+          "line": 3,
+          "detail": "import { post } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useChecklistActions.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionActions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionActions.ts",
+          "line": 2,
+          "detail": "import { patch as patchRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionActions.ts",
+          "line": 3,
+          "detail": "import { post } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionActions.ts",
+          "line": 4,
+          "detail": "import { put } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionActions.ts",
+          "line": 5,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useTeamMemberActions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useTeamMemberActions.ts",
+          "line": 2,
+          "detail": "import { post } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useTeamMemberActions.ts",
+          "line": 3,
+          "detail": "import { put } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useTeamMemberActions.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useZoneActions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useZoneActions.ts",
+          "line": 2,
+          "detail": "import { post } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useZoneActions.ts",
+          "line": 3,
+          "detail": "import { put } from \"../../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useZoneActions.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/useAttachmentPreviews.ts",
+          "line": 2,
+          "detail": "import { getBlob } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useChecklistTemplateCrud.ts",
+          "line": 2,
+          "detail": "import { del as deleteRequest, patch as patchRequest, post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useChecklistTemplateCrud.ts",
+          "line": 3,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/useDashboardMetrics.ts",
+          "line": 2,
+          "detail": "import { fetchCpuHistory, fetchMessageTraffic, isUnsupportedMetric } from \"../api/dashboard-metrics\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 9,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 10,
+          "detail": "import { put } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 11,
+          "detail": "import { request } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 12,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/composables/useDashboardMetrics.ts",
+          "line": 7,
+          "detail": "import type { MessageTraffic, TrafficRange } from \"../api/dashboard-metrics\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 8,
+          "detail": "import type { ApiError } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 13,
+          "detail": "import type { MissionAccessAssignmentRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 14,
+          "detail": "import type { MissionRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 15,
+          "detail": "import type { OperationRightGrantRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 16,
+          "detail": "import type { RightsDefinitions } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 17,
+          "detail": "import type { RightsSubjectRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 18,
+          "detail": "import type { TeamMemberRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 19,
+          "detail": "import type { TeamRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/composables/missions/useMissionScope.ts",
+          "line": 5,
+          "detail": "import { useMissionWorkspaceStore } from \"../../stores/missionWorkspace\";"
+        },
+        {
+          "location": "ui/src/composables/useAttachmentPreviews.ts",
+          "line": 3,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/useBackendScope.ts",
+          "line": 2,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/useConnectionPills.ts",
+          "line": 3,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/useDashboardMetrics.ts",
+          "line": 8,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/useIdentityEnrichment.ts",
+          "line": 2,
+          "detail": "import { useIdentityDirectoryStore } from \"../stores/identity-directory\";"
+        },
+        {
+          "location": "ui/src/composables/useIdentityEnrichment.ts",
+          "line": 3,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/composables/useTeamRightsMatrix.ts",
+          "line": 20,
+          "detail": "import { useToastStore } from \"../stores/toasts\";"
+        },
+        {
+          "location": "ui/src/stores/app.ts",
+          "line": 5,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/app.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 5,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 6,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 5,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 6,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 8,
+          "detail": "import { put } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/dashboard.ts",
+          "line": 5,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/dashboard.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 5,
+          "detail": "import { del as delRequest, get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 6,
+          "detail": "import { patch } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 7,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/identity-directory.ts",
+          "line": 4,
+          "detail": "import { loadIdentitySettings, loadIdentityPage, normalizeIdentity, UnsupportedIdentityDirectory, type IdentityDirectorySettings, type IdentityQuery } from \"../"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 5,
+          "detail": "import { del } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 7,
+          "detail": "import { patch } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 8,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/missionWorkspace.ts",
+          "line": 7,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/missionWorkspace.ts",
+          "line": 8,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-config.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-config.ts",
+          "line": 5,
+          "detail": "import { get, post, put } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-discovery.ts",
+          "line": 5,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-discovery.ts",
+          "line": 6,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/sensors.ts",
+          "line": 4,
+          "detail": "import { sensorOrigins, type SensorOrigin } from \"../api/sensors\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 5,
+          "detail": "import { del } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 7,
+          "detail": "import { patch } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 8,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/telemetry.ts",
+          "line": 5,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/telemetry.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 4,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 5,
+          "detail": "import { del } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 7,
+          "detail": "import { patch } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 8,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 5,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 7,
+          "detail": "import { loadDirectory } from \"../api/directory\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 8,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 9,
+          "detail": "import { put } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 5,
+          "detail": "import { del } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 6,
+          "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 7,
+          "detail": "import { patch } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 8,
+          "detail": "import { post } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 9,
+          "detail": "import { endpoints } from \"../api/endpoints\";"
+        },
+        {
+          "location": "ui/src/stores/app.ts",
+          "line": 7,
+          "detail": "import type { AppInfo } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 7,
+          "detail": "import type { ChatAttachment } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 8,
+          "detail": "import type { ChatMessage } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 7,
+          "detail": "import type { ApiError } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/dashboard.ts",
+          "line": 7,
+          "detail": "import type { EventEntry, StatusResponse, TeamMemberRecord } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 8,
+          "detail": "import type { FileEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/identity-directory.ts",
+          "line": 5,
+          "detail": "import type { IdentityEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 9,
+          "detail": "import type { MarkerEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 10,
+          "detail": "import type { MarkerSymbolEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-config.ts",
+          "line": 6,
+          "detail": "import type { ApiError } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-discovery.ts",
+          "line": 7,
+          "detail": "import type { ReticulumDiscoveryState } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-discovery.ts",
+          "line": 8,
+          "detail": "import type { ReticulumInterfaceCapabilities } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 9,
+          "detail": "import type { Subscriber } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/telemetry.ts",
+          "line": 7,
+          "detail": "import type { TelemetryEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 9,
+          "detail": "import type { Topic } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 10,
+          "detail": "import type { ClientEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 12,
+          "detail": "import type { RemPeerEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 10,
+          "detail": "import type { ZoneEntry } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 11,
+          "detail": "import type { ZonePoint } from \"../api/types\";"
+        },
+        {
+          "location": "ui/src/stores/app.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/config.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/dashboard.ts",
+          "line": 3,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/files.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/markers.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/missionWorkspace.ts",
+          "line": 4,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-config.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/reticulum-discovery.ts",
+          "line": 3,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/sensors.ts",
+          "line": 3,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/subscribers.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/telemetry.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/topics.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/users.ts",
+          "line": 3,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        },
+        {
+          "location": "ui/src/stores/zones.ts",
+          "line": 2,
+          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+        }
+      ],
+      "fingerprint": "cycle|ui/src/api,ui/src/composables,ui/src/stores",
+      "suppressed_by": {
+        "owner": "RCH maintainers",
+        "rationale": "closed only by the deferred api -> stores/connection edge (#383); stores/composables -> api are the intended direction. 0 file-level cycles since #384",
+        "expires": "2027-02-28"
+      },
+      "baseline_state": "unchanged"
+    },
+    {
+      "rule": "layer-order",
+      "severity": "warning",
+      "message": "ui/src/api (layer transport) -> ui/src/stores (layer state) (import) points up the layer order",
+      "from": "ui/src/api",
+      "to": "ui/src/stores",
+      "evidence": [
+        {
+          "location": "ui/src/api/client.ts",
+          "line": 1,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/api/ws.ts",
+          "line": 2,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        }
+      ],
+      "fingerprint": "layer-order|ui/src/api|ui/src/stores",
+      "suppressed_by": {
+        "owner": "RCH maintainers",
+        "rationale": "same edge as transport-not-on-store (api/client.ts:1, api/ws.ts:2), deferred by #383",
+        "expires": "2027-02-28"
+      },
+      "baseline_state": "unchanged"
+    },
+    {
+      "rule": "transport-not-on-store",
+      "severity": "warning",
+      "message": "ui/src/api -> ui/src/stores (import) is forbidden by `transport-not-on-store`: FRONTEND_ENGINEERING_PRINCIPLES.md section 3: low-level transport should not import a feature store (known: api/client.ts, api/ws.ts)",
+      "from": "ui/src/api",
+      "to": "ui/src/stores",
+      "evidence": [
+        {
+          "location": "ui/src/api/client.ts",
+          "line": 1,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        },
+        {
+          "location": "ui/src/api/ws.ts",
+          "line": 2,
+          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+        }
+      ],
+      "fingerprint": "transport-not-on-store|ui/src/api|ui/src/stores",
+      "suppressed_by": {
+        "owner": "RCH maintainers",
+        "rationale": "out of scope for #383 (no auth/networking change): api/client.ts and api/ws.ts read auth headers, request identity, URL resolution and set auth/online status through stores/connection. Supplying that state through the client boundary changes authentication and networking code",
+        "expires": "2027-02-28"
+      },
+      "baseline_state": "unchanged"
+    }
+  ],
+  "edges": [
+    [
+      "ui/src",
+      "ui/src/api"
+    ],
+    [
+      "ui/src",
+      "ui/src/components"
+    ],
+    [
+      "ui/src",
+      "ui/src/router"
+    ],
+    [
+      "ui/src",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/api",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/api",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/api",
+      "ui/src/utils"
+    ],
+    [
+      "ui/src/components",
+      "ui/src/api"
+    ],
+    [
+      "ui/src/components",
+      "ui/src/composables"
+    ],
+    [
+      "ui/src/components",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/components",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/components",
+      "ui/src/utils"
+    ],
+    [
+      "ui/src/composables",
+      "ui/src/api"
+    ],
+    [
+      "ui/src/composables",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/composables",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/composables",
+      "ui/src/utils"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/api"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/components"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/composables"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/pages",
+      "ui/src/utils"
+    ],
+    [
+      "ui/src/router",
+      "ui/src/api"
+    ],
+    [
+      "ui/src/router",
+      "ui/src/pages"
+    ],
+    [
+      "ui/src/router",
+      "ui/src/stores"
+    ],
+    [
+      "ui/src/router",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/stores",
+      "ui/src/api"
+    ],
+    [
+      "ui/src/stores",
+      "ui/src/composables"
+    ],
+    [
+      "ui/src/stores",
+      "ui/src/types"
+    ],
+    [
+      "ui/src/stores",
+      "ui/src/utils"
+    ],
+    [
+      "ui/src/utils",
+      "ui/src/types"
+    ]
+  ],
+  "cycles": [
+    [
+      "ui/src/api",
+      "ui/src/composables",
+      "ui/src/stores"
+    ]
+  ],
+  "baseline": {
+    "new_edges": [],
+    "removed_edges": [],
+    "new_cycles": [],
+    "resolved_findings": []
+  }
+}

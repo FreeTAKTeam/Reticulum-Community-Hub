@@ -111,6 +111,58 @@ jobs:
             rch/ui/playwright-report/
             rch/ui/test-results/
 
+  # Report-only UI dependency gate (#386). It never fails on findings; it fails only when the
+  # gate itself is broken. Switching to --blocking needs owner approval of the policy and a
+  # separate activation decision (docs/architecture/ui-dependency-baseline/README.md).
+  ui-architecture:
+    name: UI / architecture (report-only)
+    runs-on: ubuntu-latest
+    env:
+      ARCHGRAPH_REV: 4e8c84bb75e70cbf40c8b25c9ba74b6fbd47b059 # archgraph v0.1.0
+    steps:
+      - name: Check out RCH
+        uses: actions/checkout@v6
+        with:
+          path: rch
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: rch/ui/package-lock.json
+
+      - name: Install UI dependencies
+        working-directory: rch
+        run: npm --prefix ui ci
+
+      - name: Restore archgraph
+        id: archgraph-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.archgraph
+          key: archgraph-${{ runner.os }}-${{ env.ARCHGRAPH_REV }}
+
+      - name: Install archgraph
+        if: steps.archgraph-cache.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/FreeTAKTeam/archgraph --rev "$ARCHGRAPH_REV" --root ~/.archgraph
+
+      - name: Test extractor and gate diagnostics on synthetic trees
+        working-directory: rch
+        run: ARCHGRAPH="$HOME/.archgraph/bin/archgraph" node --test tools/architecture/*.test.mjs
+
+      - name: Run report-only gate
+        working-directory: rch
+        run: ARCHGRAPH="$HOME/.archgraph/bin/archgraph" node tools/architecture/ui-gate.mjs --out architecture-report
+
+      - name: Keep machine-readable evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rch-architecture-ui-gate-${{ github.sha }}
+          path: rch/architecture-report/
+          if-no-files-found: warn
+
   fmt:
     name: Format
     runs-on: ubuntu-latest
