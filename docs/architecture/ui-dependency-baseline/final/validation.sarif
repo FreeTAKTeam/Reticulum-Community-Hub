@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "results": [
+        {
+          "baselineState": "unchanged",
+          "level": "error",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ui/src/api/client.ts"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "dependency cycle: ui/src/api, ui/src/composables, ui/src/stores"
+          },
+          "partialFingerprints": {
+            "archgraph/v1": "cycle|ui/src/api,ui/src/composables,ui/src/stores"
+          },
+          "ruleId": "cycle",
+          "suppressions": [
+            {
+              "justification": "closed only by the deferred api -> stores/connection edge (#383); stores/composables -> api are the intended direction. 0 file-level cycles since #384 (owner RCH maintainers, expires 2027-02-28)",
+              "kind": "external"
+            }
+          ]
+        },
+        {
+          "baselineState": "unchanged",
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ui/src/api/client.ts"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "ui/src/api (layer transport) -> ui/src/stores (layer state) (import) points up the layer order"
+          },
+          "partialFingerprints": {
+            "archgraph/v1": "layer-order|ui/src/api|ui/src/stores"
+          },
+          "ruleId": "layer-order",
+          "suppressions": [
+            {
+              "justification": "same edge as transport-not-on-store (api/client.ts:1, api/ws.ts:2), deferred by #383 (owner RCH maintainers, expires 2027-02-28)",
+              "kind": "external"
+            }
+          ]
+        },
+        {
+          "baselineState": "unchanged",
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "ui/src/api/client.ts"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "text": "ui/src/api -> ui/src/stores (import) is forbidden by `transport-not-on-store`: FRONTEND_ENGINEERING_PRINCIPLES.md section 3: low-level transport should not import a feature store (known: api/client.ts, api/ws.ts)"
+          },
+          "partialFingerprints": {
+            "archgraph/v1": "transport-not-on-store|ui/src/api|ui/src/stores"
+          },
+          "ruleId": "transport-not-on-store",
+          "suppressions": [
+            {
+              "justification": "out of scope for #383 (no auth/networking change): api/client.ts and api/ws.ts read auth headers, request identity, URL resolution and set auth/online status through stores/connection. Supplying that state through the client boundary changes authentication and networking code (owner RCH maintainers, expires 2027-02-28)",
+              "kind": "external"
+            }
+          ]
+        }
+      ],
+      "tool": {
+        "driver": {
+          "name": "archgraph",
+          "rules": [
+            {
+              "id": "cycle",
+              "shortDescription": {
+                "text": "Components must not depend on each other circularly"
+              }
+            },
+            {
+              "id": "layer-order",
+              "shortDescription": {
+                "text": "Dependencies must point down the declared layer order"
+              }
+            },
+            {
+              "id": "transport-not-on-store",
+              "shortDescription": {
+                "text": "FRONTEND_ENGINEERING_PRINCIPLES.md section 3: low-level transport should not import a feature store (known: api/client.ts, api/ws.ts)"
+              }
+            }
+          ],
+          "version": "0.1.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

@@ -182,3 +182,6 @@ apps/rch-desktop/src-tauri/binaries/r3akt-rch-server-*
 apps/rch-desktop/src-tauri/binaries/r3akt-tak-service-*
 apps/rch-desktop/src-tauri/binaries/reticulumd-*
 apps/rch-desktop/src-tauri/gen/
+
+# Report-only UI architecture gate output (tools/architecture/ui-gate.mjs)
+architecture-report/
