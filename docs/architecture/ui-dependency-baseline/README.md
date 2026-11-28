@@ -263,10 +263,8 @@ Run in the worktree before (`aada18f`) and after (`d5abe8b`), same locked `ui/no
 The moved helper keeps its spec (`ui/src/api/checklist-create.spec.ts`, 2 tests); the
 moved types are covered by typecheck and the existing `event-map`, `event-layer`,
 `event-feed`, `event-presentation`, `telemetry`, `telemetry-icons`, `markers-store` and
-`reticulum-interface-schema` tests. Test counts were taken with Vite allowed to serve the
-symlinked `node_modules` path; a plain `npm run test` in a worktree whose `node_modules` is
-a symlink outside it fails 4 suites (`Denied ID …maplibre-gl-worker.mjs?worker&url`,
-before and after alike), an environment effect, not a code one.
+`reticulum-interface-schema` tests. Counts were taken after `npm --prefix ui ci` in a clean
+checkout.
 
 ## Known limitations
 
