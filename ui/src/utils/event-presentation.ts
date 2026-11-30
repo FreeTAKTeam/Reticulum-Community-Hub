@@ -1,4 +1,4 @@
-import type { EventEntry } from "../api/types";
+import type { EventEntry } from "../types/api";
 import { isIdentityMetadataKey, resolveEventFeedMessage } from "./event-feed";
 
 /**

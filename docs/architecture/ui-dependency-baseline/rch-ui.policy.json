@@ -1,0 +1,36 @@
+{
+  "schema": "archgraph/policy/v1",
+  "scope": {"include": ["ui/src*"], "exclude": [], "edge_kinds": ["import", "type-import", "dynamic-import"]},
+  "layers": [
+    {"name": "types", "members": ["ui/src/types"]},
+    {"name": "utils", "members": ["ui/src/utils"]},
+    {"name": "transport", "members": ["ui/src/api"]},
+    {"name": "state", "members": ["ui/src/stores", "ui/src/composables"]},
+    {"name": "presentation", "members": ["ui/src/components", "ui/src/pages"]},
+    {"name": "app-shell", "members": ["ui/src/router", "ui/src"]}
+  ],
+  "layer_rule": {"severity": "warning", "allow_same_layer": true, "unlayered": "warning"},
+  "rules": [
+    {"id": "transport-not-on-store", "effect": "forbid", "from": "ui/src/api", "to": "ui/src/stores",
+     "severity": "warning", "rationale": "FRONTEND_ENGINEERING_PRINCIPLES.md section 3: low-level transport should not import a feature store (known: api/client.ts, api/ws.ts)"},
+    {"id": "types-are-leaf", "effect": "forbid", "from": "ui/src/types", "to": "*",
+     "severity": "error", "rationale": "FRONTEND_ENGINEERING_PRINCIPLES.md sections 3 and 5: shared types are the contract every layer may depend on, so they depend on nothing in the app"},
+    {"id": "pages-only-from-router", "effect": "forbid", "from": "*", "to": "ui/src/pages",
+     "except": ["ui/src/router", "ui/src/pages"],
+     "severity": "error", "rationale": "FRONTEND_ENGINEERING_PRINCIPLES.md section 2: route screens are reached through the router, never deep-imported by reusable code"}
+  ],
+  "cycles": {"severity": "error"},
+  "exceptions": [
+    {"rule": "transport-not-on-store", "from": "ui/src/api", "to": "ui/src/stores",
+     "owner": "RCH maintainers", "expires": "2027-02-28",
+     "rationale": "out of scope for #383 (no auth/networking change): api/client.ts and api/ws.ts read auth headers, request identity, URL resolution and set auth/online status through stores/connection. Supplying that state through the client boundary changes authentication and networking code"},
+    {"rule": "layer-order", "from": "ui/src/api", "to": "ui/src/stores",
+     "owner": "RCH maintainers", "expires": "2027-02-28",
+     "rationale": "same edge as transport-not-on-store (api/client.ts:1, api/ws.ts:2), deferred by #383"},
+    {"rule": "cycle", "components": ["ui/src/api", "ui/src/composables", "ui/src/stores"],
+     "owner": "RCH maintainers", "expires": "2027-02-28",
+     "rationale": "closed only by the deferred api -> stores/connection edge (#383); stores/composables -> api are the intended direction. 0 file-level cycles since #384"}
+  ],
+  "expired_exception_severity": "error",
+  "frdp_coupled_severity": "warning"
+}

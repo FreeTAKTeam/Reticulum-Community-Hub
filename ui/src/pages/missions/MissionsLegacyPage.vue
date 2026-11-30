@@ -544,7 +544,7 @@ import { useChecklistTemplateCrud } from "../../composables/useChecklistTemplate
 import { useAuditExportActions } from "../../composables/missions/useAuditExportActions";
 import { useToastStore } from "../../stores/toasts";
 import { unwrapApiList } from "../../utils/api-list";
-import { resolveChecklistCreateEndpoint } from "../../utils/checklist-create";
+import { resolveChecklistCreateEndpoint } from "../../api/checklist-create";
 import { loadJson, saveJson } from "../../utils/storage";
 import { resolveTeamMemberPrimaryLabel } from "../../utils/team-members";
 
