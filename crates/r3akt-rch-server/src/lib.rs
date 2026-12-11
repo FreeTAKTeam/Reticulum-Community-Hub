@@ -86,7 +86,9 @@ pub use runtime_periodic_workers::{
     spawn_local_telemetry_sampler, spawn_local_telemetry_sampler_with_interval,
     spawn_rch_identity_announce_worker,
 };
+mod telemetry_stream;
 mod topic_diagnostics;
+use telemetry_stream::notify_markers_changed;
 
 use topic_diagnostics::{apply_config_text, topic_subscription_diagnostics};
 use websocket_json::parse_ws_json;
@@ -217,6 +219,8 @@ pub struct AppState {
     system_event_broadcast: broadcast::Sender<SystemEventRecord>,
     telemetry_records: Arc<RwLock<Vec<TelemetryRecord>>>,
     telemetry_events: broadcast::Sender<TelemetryRecord>,
+    /// Signal-only: the marker projection changed. Map clients refetch markers.
+    marker_events: broadcast::Sender<()>,
     internal_events: broadcast::Sender<Value>,
     runtime_metrics: Arc<RuntimeMetricCounters>,
     cpu_samples: host_metrics::CpuSampleRing,
@@ -482,6 +486,7 @@ impl Default for AppState {
         let (message_events, _) = broadcast::channel(256);
         let (system_event_broadcast, _) = broadcast::channel(256);
         let (telemetry_events, _) = broadcast::channel(256);
+        let (marker_events, _) = broadcast::channel(16);
         let (internal_events, _) = broadcast::channel(256);
         Self {
             topics: Arc::default(),
@@ -498,6 +503,7 @@ impl Default for AppState {
             system_event_broadcast,
             telemetry_records: Arc::default(),
             telemetry_events,
+            marker_events,
             internal_events,
             runtime_metrics: Arc::default(),
             cpu_samples: Arc::default(),
@@ -4476,6 +4482,24 @@ fn openapi_components() -> Value {
                     }
                 ]
             },
+            "WsMarkersChangedMessage": {
+                "allOf": [
+                    { "$ref": "#/components/schemas/WsEnvelope" },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": ["markers.changed"]
+                            },
+                            "data": {
+                                "type": "object",
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                ]
+            },
             "WsMessageSubscribeMessage": {
                 "allOf": [
                     { "$ref": "#/components/schemas/WsEnvelope" },
@@ -7691,6 +7715,7 @@ fn openapi_document() -> Value {
                         "WsAuthOkMessage",
                         "WsTelemetrySnapshotMessage",
                         "WsTelemetryUpdateMessage",
+                        "WsMarkersChangedMessage",
                         "WsPingMessage",
                         "WsErrorMessage"
                     ],
@@ -11341,6 +11366,7 @@ fn clear_in_memory_state_after_database_wipe(state: &AppState) -> Result<(), Api
         .write()
         .map_err(|error| ApiError::Internal(error.to_string()))?
         .clear();
+    notify_markers_changed(state);
     Ok(())
 }
 
@@ -14810,6 +14836,7 @@ fn marker_not_found(object_destination_hash: &str) -> ApiError {
 }
 
 fn record_marker_activity_after_commit(state: &AppState, event_type: &str, marker: &MarkerRecord) {
+    notify_markers_changed(state);
     if let Err(error) = record_marker_activity(state, event_type, marker) {
         record_system_event_best_effort(
             state,
@@ -19175,7 +19202,9 @@ async fn telemetry_stream(
     ws: WebSocketUpgrade,
 ) -> impl IntoResponse {
     let client_addr = connect_info.map(|Extension(ConnectInfo(addr))| addr);
-    ws.on_upgrade(move |socket| handle_telemetry_socket(socket, state, client_addr))
+    ws.on_upgrade(move |socket| {
+        telemetry_stream::handle_telemetry_socket(socket, state, client_addr)
+    })
 }
 
 async fn system_stream(
@@ -19380,149 +19409,6 @@ async fn send_system_event_replay(
         .await?;
     }
     Ok(())
-}
-
-async fn handle_telemetry_socket(
-    mut socket: WebSocket,
-    state: AppState,
-    client_addr: Option<SocketAddr>,
-) {
-    if !authenticate_socket(&mut socket, &state, client_addr).await {
-        return;
-    }
-
-    let mut allowed_destinations: Option<Vec<String>> = None;
-    let mut event_receiver: Option<broadcast::Receiver<TelemetryRecord>> = None;
-    let mut ping_interval = tokio::time::interval(WS_PING_INTERVAL);
-    ping_interval.tick().await;
-    let mut inactivity_timeout = Box::pin(tokio::time::sleep(WS_INACTIVITY_TIMEOUT));
-
-    loop {
-        tokio::select! {
-            _ = ping_interval.tick() => {
-                if send_ws_json(&mut socket, ws_ping_message()).await.is_err() {
-                    break;
-                }
-            }
-            _ = &mut inactivity_timeout => {
-                close_inactive_socket(&mut socket).await;
-                break;
-            }
-            inbound = socket.recv() => {
-                let Some(Ok(message)) = inbound else {
-                    break;
-                };
-                reset_ws_inactivity_timeout(&mut inactivity_timeout);
-                let Message::Text(payload) = message else {
-                    continue;
-                };
-                let Ok(parsed) = parse_ws_json(&payload) else {
-                    send_bad_request(&mut socket, "WebSocket payload must be a JSON object").await;
-                    continue;
-                };
-                let message_type = parsed
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                match message_type {
-                    "telemetry.subscribe" => {
-                        let data = parsed.get("data").and_then(Value::as_object);
-                        let Some(since) = data
-                            .and_then(|value| value.get("since"))
-                            .and_then(Value::as_i64) else {
-                                send_bad_request(
-                                    &mut socket,
-                                    "Telemetry subscription requires a numeric 'since' field",
-                                )
-                                .await;
-                                continue;
-                            };
-                        let topic_id = normalize_optional_text(
-                            data.and_then(|value| value.get("topic_id"))
-                                .and_then(Value::as_str)
-                                .map(str::to_string),
-                        );
-                        let follow = data
-                            .and_then(|value| value.get("follow"))
-                            .and_then(Value::as_bool)
-                            .unwrap_or(true);
-                        match telemetry_entries_for_query(&state, since, topic_id.clone()) {
-                            Ok(entries) => {
-                                if let Some(topic_id) = topic_id.as_deref() {
-                                    allowed_destinations = match topic_subscriber_destinations(&state, topic_id) {
-                                        Ok(destinations) => Some(destinations),
-                                        Err(error) => {
-                                            send_ws_json_best_effort(
-                                                &mut socket,
-                                                ws_error("service_unavailable", &error.to_string()),
-                                            )
-                                            .await;
-                                            None
-                                        }
-                                    };
-                                } else {
-                                    allowed_destinations = None;
-                                }
-                                event_receiver = follow.then(|| state.telemetry_events.subscribe());
-                                send_ws_json_best_effort(
-                                    &mut socket,
-                                    ws_message("telemetry.snapshot", json!({"entries": entries})),
-                                )
-                                .await;
-                            }
-                            Err(ApiError::NotFound(detail)) => {
-                                send_ws_json_best_effort(&mut socket, ws_error("not_found", &detail)).await;
-                            }
-                            Err(ApiError::BadRequest(detail)) => {
-                                send_bad_request(&mut socket, &detail).await;
-                            }
-                            Err(error) => {
-                                send_ws_json_best_effort(
-                                    &mut socket,
-                                    ws_error("service_unavailable", &error.to_string()),
-                                )
-                                .await;
-                            }
-                        }
-                    }
-                    "pong" => {}
-                    _ => {
-                        send_bad_request(&mut socket, "Unsupported message").await;
-                    }
-                }
-            }
-            event = async {
-                match event_receiver.as_mut() {
-                    Some(receiver) => receiver.recv().await,
-                    None => pending().await,
-                }
-            } => {
-                let record = match event {
-                    Ok(record) => record,
-                    Err(broadcast::error::RecvError::Lagged(dropped)) => {
-                        record_ws_dropped_oldest(&state, WsBroadcastKind::Telemetry, dropped);
-                        continue;
-                    }
-                    Err(broadcast::error::RecvError::Closed) => break,
-                };
-                if !telemetry_matches_subscription(&record, allowed_destinations.as_deref()) {
-                    continue;
-                }
-                send_ws_json_best_effort(
-                    &mut socket,
-                    ws_message("telemetry.update", json!({"entry": telemetry_payload(record)})),
-                )
-                .await;
-            }
-        }
-    }
-}
-
-fn telemetry_matches_subscription(
-    record: &TelemetryRecord,
-    allowed_destinations: Option<&[String]>,
-) -> bool {
-    allowed_destinations.is_none_or(|destinations| destinations.contains(&record.peer_destination))
 }
 
 async fn handle_message_socket(
@@ -19949,6 +19835,7 @@ mod tests {
     mod resource_efficiency;
     mod sdk_receipt_recovery;
     mod sdk_routing;
+    mod telemetry_stream;
 
     use crate::BASE64_STANDARD;
     use std::io::{Read, Write};
@@ -22097,6 +21984,7 @@ mod tests {
             "WsTelemetrySubscribeMessage",
             "WsTelemetrySnapshotMessage",
             "WsTelemetryUpdateMessage",
+            "WsMarkersChangedMessage",
             "WsMessageSubscribeMessage",
             "WsMessageSubscribedMessage",
             "WsMessageSendMessage",

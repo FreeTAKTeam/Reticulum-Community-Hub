@@ -66,6 +66,7 @@ fn mutate_inner<T>(
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         super::message_residency::record_command(state, &delta);
         let after = delta.after;
+        let markers_changed = !checklist && delta.before.markers != after.markers;
         let before_markers = delta.before.markers;
         let before_zones = delta.before.zones;
         if !checklist {
@@ -97,6 +98,9 @@ fn mutate_inner<T>(
             for key in prior_zones.keys() {
                 zones.remove(key);
             }
+        }
+        if markers_changed {
+            super::notify_markers_changed(state);
         }
     }
     record_sqlite_latency(state, started.elapsed());

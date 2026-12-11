@@ -5,7 +5,7 @@ use super::{
     ApiError, AppState, ClientRecord, MarkerRecord, OutboundMessageRecord, SubscriberRecord,
     TopicRecord, Value, ZoneRecord, broadcast_message_event, broadcast_system_event,
     broadcast_telemetry_event, ensure_kill_switch_persistence_unlocked, json,
-    normalize_identity_key, storage, unix_now_ms,
+    normalize_identity_key, notify_markers_changed, storage, unix_now_ms,
 };
 #[cfg(test)]
 pub(super) fn apply(state: &AppState, consumer: &str) -> Result<bool, ApiError> {
@@ -211,6 +211,7 @@ pub(super) fn apply_with_store(
     unit.stage_system_event(&system_event).map_err(storage)?;
     let delta = unit.commit_delta().map_err(storage)?;
     super::super::message_residency::record_command(state, &delta);
+    let markers_changed = delta.before.markers != delta.after.markers;
     publish_delta(
         &mut markers,
         &delta.before.markers,
@@ -308,6 +309,9 @@ pub(super) fn apply_with_store(
     }
     for record in published {
         broadcast_message_event(state, &record);
+    }
+    if markers_changed {
+        notify_markers_changed(state);
     }
     if let Some(message_id) = received_message_id {
         // Keep `/diagnostics/runtime` inbound receipt counters live.
