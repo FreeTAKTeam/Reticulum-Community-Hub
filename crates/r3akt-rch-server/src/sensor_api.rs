@@ -97,6 +97,7 @@ pub(crate) async fn update(
     let delta = unit
         .commit_delta()
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
+    let markers_changed = delta.before.markers != delta.after.markers;
     for before in &delta.before.markers {
         markers.remove(&before.object_destination_hash);
     }
@@ -104,5 +105,8 @@ pub(crate) async fn update(
         markers.insert(after.object_destination_hash.clone(), after);
     }
     drop(markers);
+    if markers_changed {
+        super::notify_markers_changed(&state);
+    }
     Ok(Json(json!({"accepted":true,"originId":input.origin_id})))
 }

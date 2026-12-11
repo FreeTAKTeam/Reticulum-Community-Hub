@@ -599,6 +599,7 @@ import { polygonAreaSquareMeters } from "../utils/geometry";
 import { polygonCentroid } from "../utils/geometry";
 import { polygonMidpoints } from "../utils/geometry";
 import { buildMarkerSymbolKey } from "../utils/markers";
+import { createCoalescedRefresh } from "../utils/coalesced-refresh";
 import { defaultMarkerName } from "../utils/markers";
 import { getMarkerSymbol } from "../utils/markers";
 import { markerSymbols } from "../utils/markers";
@@ -722,6 +723,12 @@ const defaultMapView = { lat: 0, lon: 0, zoom: 1 };
 let pollerId: number | undefined;
 let disposed = false;
 let polling = false;
+// The server sends `markers.changed` after any marker write; the 60 s poll stays
+// as the fallback for servers that do not (Python RCH 2.9.x).
+const refreshMarkersLive = createCoalescedRefresh(async () => {
+  await markersStore.fetchMarkers();
+  if (!disposed) { renderMarkers(); }
+});
 let telemetryInteractionReady = false;
 let telemetryIconInteractionReady = false;
 let markerInteractionReady = false;
@@ -3679,6 +3686,9 @@ onMounted(async () => {
       if (payload.type === "telemetry.update") {
         telemetry.applyUpdate((payload.data as any).entry);
         renderMarkers();
+      }
+      if (payload.type === "markers.changed" && !disposed) {
+        refreshMarkersLive().catch((error) => console.warn("Unable to refresh markers", error));
       }
     },
     () => {
