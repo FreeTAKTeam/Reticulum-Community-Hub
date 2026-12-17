@@ -40,3 +40,17 @@ Reload open web-map tabs after upgrading.
 RC1 is a prerelease. Full-matrix package checks do not by themselves qualify
 physical radios, external Reticulum or TAK peers, native desktop interaction,
 production deployments, or sustained load and long-soak operation.
+
+## Dependency notices
+
+The Linux desktop's Tauri/GTK stack uses `glib` 0.18.5, which has an
+[unsound string-variant iterator](https://rustsec.org/advisories/RUSTSEC-2024-0429).
+RCH and the locked Linux desktop dependency sources inspected for RC1 do not
+directly reference the affected iterator; native runtime exposure has not been
+fully qualified. The desktop lockfile also contains unmaintained transitive
+crates.
+
+The UI lint toolchain retains a moderate
+[`glob` advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) through
+ESLint 8. The UI production dependency audit reports no findings; npm's
+suggested lint-tool fix requires a major ESLint upgrade.
