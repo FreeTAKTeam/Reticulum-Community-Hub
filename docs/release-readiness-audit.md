@@ -23,6 +23,9 @@ separate evidence; the candidate designation does not imply stable release.
 An initial AppImage built on the Ubuntu 26.04 `ubuntu-latest` runner required
 GLIBC 2.43 and failed to start on Ubuntu 24.04. The workflow now pins Ubuntu
 22.04 for the AppImage; the resulting package still needs runtime verification.
+An initial Raspberry Pi 64 package built on Ubuntu 24.04 required GLIBC 2.39,
+which exceeds Debian 12's GLIBC 2.36. The ARM server build now uses Ubuntu
+22.04; its resulting binaries still need compatibility verification.
 
 ## Preview.47 Fabric 0.17.0 Linux AMD64 release
 
