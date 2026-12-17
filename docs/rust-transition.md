@@ -112,7 +112,7 @@ capabilities.
 - Desktop packages are built from `apps/rch-desktop` with Tauri. The app loads
   the shared Vue UI and starts `r3akt-rch-server` as a managed sidecar on
   `127.0.0.1:8000`; CI currently emits Windows x64 NSIS and Linux x64 AppImage
-  artifacts.
+  artifacts. The AppImage build uses Ubuntu 22.04 as its glibc baseline.
 - Python `2.9.x` keeps its existing Electron package on `rch-python`; Electron
   is not part of the Rust product line.
 

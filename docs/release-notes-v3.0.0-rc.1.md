@@ -9,7 +9,8 @@ The Python 2.9.x maintenance line remains on `rch-python`.
 - Server archives for Windows x64, macOS x64, macOS arm64, Linux AMD64,
   and Linux Raspberry Pi 64.
 - A Debian/Ubuntu AMD64 server installer.
-- Windows x64 NSIS and Linux x64 AppImage desktop packages.
+- Windows x64 NSIS and Linux x64 AppImage desktop packages. The AppImage is
+  built on Ubuntu 22.04.
 
 Each package is accompanied by a SHA-256 checksum. Server archives and the
 Debian package include the UI, RCH server, TAK service, and matching ZeroMQ

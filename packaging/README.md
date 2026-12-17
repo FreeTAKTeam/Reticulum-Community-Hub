@@ -11,7 +11,8 @@ The Rust packaging line now has two release package shapes:
   checksum from the same full server payload.
 - Desktop packages: Tauri bundles from `apps/rch-desktop` with `reticulumd`,
   the Rust server, and TAK service sidecars. Current CI builds Windows x64 NSIS and Linux x64
-  AppImage artifacts.
+  AppImage artifacts. The AppImage builds on Ubuntu 22.04 to avoid depending on
+  the newer glibc version of the moving `ubuntu-latest` runner.
 
 Python 2.9.x packaging remains on `rch-python` and keeps using the existing
 Electron wrapper.

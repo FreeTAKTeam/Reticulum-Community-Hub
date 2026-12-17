@@ -20,6 +20,9 @@ RC1 targets the complete server and desktop package matrix and keeps the Fabric
 See [the RC1 notes](release-notes-v3.0.0-rc.1.md). Package checks and external,
 physical-device, desktop interaction, and sustained-load qualification remain
 separate evidence; the candidate designation does not imply stable release.
+An initial AppImage built on the Ubuntu 26.04 `ubuntu-latest` runner required
+GLIBC 2.43 and failed to start on Ubuntu 24.04. The workflow now pins Ubuntu
+22.04 for the AppImage; the resulting package still needs runtime verification.
 
 ## Preview.47 Fabric 0.17.0 Linux AMD64 release
 
