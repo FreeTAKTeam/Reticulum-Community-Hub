@@ -3,7 +3,7 @@
 The Rust packaging line now has two release package shapes:
 
 - Server package: deployable `r3akt-rch-server` binary, `r3akt-tak-service`
-  binary, checksum-recorded LXMF `0.16.0` `reticulumd` binary with ZeroMQ
+  binary, checksum-recorded Fabric `0.17.0` `reticulumd` binary with ZeroMQ
   support, mandatory ZeroMQ southbound configuration, shared UI bundle, service
   helper files, config templates, and checksums. Current release CI builds
   Windows x64, macOS x64, macOS arm64, Linux AMD64, and Linux Raspberry Pi 64
@@ -33,69 +33,60 @@ release body. This builds the full Linux AMD64 archive, Debian installer and
 their checksums, with the pinned daemon, UI, and TAK service; desktop and other
 platform jobs are skipped. Published releases own asset builds; pushing a tag
 alone no longer starts a duplicate package build. Normal releases retain the
-full matrix. Versioned releases such as `v3.0.0-preview.33` produce
-`rch-server_3.0.0.preview.33-1_amd64.deb`; a manual branch label without a
+full matrix. Versioned releases such as `v3.0.0-rc.1` produce
+`rch-server_3.0.0.rc.1-1_amd64.deb`; a manual branch label without a
 release version produces only the archive.
 
 The release workflow owns all five server packages and both desktop packages.
 Its attachment steps upload missing assets and preserve assets already present
 by filename or label, including verified files staged on the draft. They do not
 edit release metadata or overwrite files.
-The current testing candidate is
-[`v3.0.0-preview.33`](../docs/release-notes-v3.0.0-preview.33.md), scoped to the
-complete Linux AMD64 server archive and Debian installer for DigitalOcean
-evaluation. Its release body must include the Linux-only marker above. This candidate does not publish
-desktop or other-platform packages. Preview.25 remains the earlier full-matrix
-package record; earlier notes are kept under [`docs/`](../docs/).
+The [`v3.0.0-rc.1` candidate](../docs/release-notes-v3.0.0-rc.1.md) targets
+the full server and desktop matrix. Earlier notes are kept under [`docs/`](../docs/).
 
 Local desktop builds normally compile `reticulumd` from the sibling
 `LXMF-rs` checkout. Set `RCH_RETICULUMD_BINARY` to an absolute, validated
-LXMF 0.16.0 `reticulumd` path when that checkout is intentionally dirty; hosted
-packages use the pinned clean LXMF commit
-`c45a5113807fdf5618b55d4e6ba7f598c3eaafe7`
-(`reticulumd-test-0.16.0-linux-c45a5113.1`, SDK `0.16.0`). This source also includes the merged timer-driven persistence, broker deadline
-recovery, dedicated WAL maintenance, and native packet receipt-binding fixes.
-The Rust library dependencies resolve the matching immutable revision without
-requiring a sibling checkout. A local daemon build still uses the documented
-sibling layout.
+binary from the matching Fabric source when that checkout is intentionally
+dirty. Hosted packages use the pinned source commit
+`df14417135ad7b20f19a539705594dd8122a0f89` for SDK 0.17.0. The Rust library
+dependencies resolve that immutable revision without requiring a sibling
+checkout; a local daemon build still uses the documented sibling layout.
 
 The server package workflow selects Tokio 1.53.3 before its locked daemon
 build. `release-manifest.json` records the configured requirement as
 `lxmf.required_daemon_tokio_version`, alongside the exact LXMF source commit
 and daemon checksum. The workflow build log verifies dependency selection;
 assembly of a supplied binary does not inspect its embedded Tokio version.
-This candidate does not qualify a desktop sidecar build.
+Desktop sidecars use the same pinned Fabric checkout, whose lockfile selects
+Tokio 1.53.3.
 
-The Linux AMD64 server workflow builds the RCH and TAK binaries in a Debian 12
-(Bookworm) container with Rust 1.88 and packages the checksum-verified upstream
-static musl daemon. `scripts/build-debian-package.sh` derives
+The Linux AMD64 server workflow builds the RCH, TAK, and daemon binaries in a
+Debian 12 (Bookworm) container with Rust 1.99.1. `scripts/build-debian-package.sh` derives
 runtime library dependencies from those binaries using `dpkg-shlibdeps`.
 The installer targets Debian 12 or later and compatible Ubuntu AMD64 hosts
 that satisfy its declared dependencies. Other architectures and desktop
 packages retain their separate build environments.
 
-The Linux AMD64 package includes the exact daemon from the upstream standalone
-archive, verified against its pinned SHA-256 before assembly. Verify checksums, embedded RCH/LXMF
-source identities, the daemon checksum and actual runtime dependencies before
-recording package acceptance. Earlier Linux package requirements do not
-establish the new candidate's compatibility.
+Verify package checksums, embedded RCH/Fabric source identities, the daemon
+checksum, and actual runtime dependencies before recording package acceptance.
+Earlier Linux package requirements do not establish a new candidate's compatibility.
 
 Pull request quality control is handled by
 `.github/workflows/rust-pr-quality.yml`. It runs Rust 1.99.1 formatting, clippy,
 locked workspace tests, release builds for the server and TAK service, and
 `cargo audit`; the workspace minimum Rust version is 1.89 for the paired LXMF
-0.16.1 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
+0.17.0 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
 by `config/lxmf-runtime-baseline.json`; published preview details above remain
 historical package records.
 
 ## Debian AMD64 installation
 
-Download `rch-server_3.0.0.preview.33-1_amd64.deb` and its `.sha256` file from
+Download `rch-server_3.0.0.rc.1-1_amd64.deb` and its `.sha256` file from
 the same release into one directory. Verify before installing:
 
 ```bash
-sha256sum -c rch-server_3.0.0.preview.33-1_amd64.deb.sha256
-sudo apt install ./rch-server_3.0.0.preview.33-1_amd64.deb
+sha256sum -c rch-server_3.0.0.rc.1-1_amd64.deb.sha256
+sudo apt install ./rch-server_3.0.0.rc.1-1_amd64.deb
 ```
 
 The package installs binaries, UI and the release manifest under `/opt/rch`.

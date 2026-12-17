@@ -55,19 +55,16 @@ A hub can serve a local group, operate across several Reticulum interfaces, or p
 
 RCH is being rewritten in Rust for the 3.0 product line. The current workspace contains the Rust server, shared domain crates, the Reticulum/LXMF transport adapter, the web and desktop application, and a separate TAK connector service.
 
-The Rust edition is currently preview software. Use it for testing, integration work, and community evaluation. Review the release notes before using it for unattended or safety-critical deployments.
+The Rust edition is release candidate software. Use it for testing, integration
+work, and community evaluation. Review the release notes before using it for
+unattended or safety-critical deployments.
 
-The current testing candidate is
-[v3.0.0-preview.47](docs/release-notes-v3.0.0-preview.47.md), a Linux AMD64
-server prerelease. It pairs Fabric (formerly LXMF-rs) SDK 0.17.0
-with a daemon built from the same immutable source revision
-`99fc770e83ed56eec81a23d8b4b864fe2cfde80e`.
-The existing release workflow builds the complete Linux AMD64 server archive
-and a Debian installer using Debian 12 (Bookworm) and Rust 1.99.1;
-other server platforms and desktop packages are outside this candidate's scope.
-[Preview.25](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases/tag/v3.0.0-preview.25)
-remains the earlier full-platform package record. Release notes for every
-preview are attached to its
+The [v3.0.0-rc.1 release candidate](docs/release-notes-v3.0.0-rc.1.md) targets
+server packages for Windows x64, macOS x64 and arm64, Linux AMD64, and Linux
+Raspberry Pi 64, plus Windows x64 and Linux x64 desktop packages. It pairs the
+Fabric (formerly LXMF-rs) 0.17.0 SDK and daemon with immutable source revision
+`df14417135ad7b20f19a539705594dd8122a0f89`, which includes fixes after the
+0.17.0 tag. Release notes are also attached to the
 [GitHub release](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases);
 older notes are kept under [`docs/`](docs/).
 Install the server and daemon from the same package or pinned revision. The
@@ -93,7 +90,7 @@ The simplest route is to use a package from
 [GitHub Releases](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases).
 On a supported Debian or Ubuntu AMD64 host, download the `.deb` and its
 `.sha256` file, verify the checksum, then install it with
-`sudo apt install ./rch-server_3.0.0.preview.38-1_amd64.deb`. Configure
+`sudo apt install ./rch-server_3.0.0.rc.1-1_amd64.deb`. Configure
 `/etc/rch` before explicitly enabling services; installation does not start
 them. See [the packaging instructions](packaging/README.md#debian-amd64-installation)
 for configuration, upgrade preservation and startup. Server archives and
