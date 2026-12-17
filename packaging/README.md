@@ -7,11 +7,13 @@ The Rust packaging line now has two release package shapes:
   support, mandatory ZeroMQ southbound configuration, shared UI bundle, service
   helper files, config templates, and checksums. Current release CI builds
   Windows x64, macOS x64, macOS arm64, Linux AMD64, and Linux Raspberry Pi 64
-  server archives. Linux AMD64 also produces a Debian `.deb` installer and
+  server archives. The Raspberry Pi 64 build uses Ubuntu 22.04 ARM as its
+  glibc baseline. Linux AMD64 also produces a Debian `.deb` installer and
   checksum from the same full server payload.
 - Desktop packages: Tauri bundles from `apps/rch-desktop` with `reticulumd`,
   the Rust server, and TAK service sidecars. Current CI builds Windows x64 NSIS and Linux x64
-  AppImage artifacts.
+  AppImage artifacts. The AppImage builds on Ubuntu 22.04 to avoid depending on
+  the newer glibc version of the moving `ubuntu-latest` runner.
 
 Python 2.9.x packaging remains on `rch-python` and keeps using the existing
 Electron wrapper.

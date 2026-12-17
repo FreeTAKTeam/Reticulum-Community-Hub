@@ -37,7 +37,7 @@ jobs:
               {"platform":"macOS x64","os":"macos-15-intel","artifact":"rch-rust-full-macos-x64","archive_format":"tar.gz","server_binary":"target/release/r3akt-rch-server","tak_binary":"target/release/r3akt-tak-service","reticulumd_binary":"../LXMF-rs/target/release/reticulumd"},
               {"platform":"macOS arm64","os":"macos-latest","artifact":"rch-rust-full-macos-arm64","archive_format":"tar.gz","server_binary":"target/release/r3akt-rch-server","tak_binary":"target/release/r3akt-tak-service","reticulumd_binary":"../LXMF-rs/target/release/reticulumd"},
               {"platform":"Linux AMD64","os":"ubuntu-latest","artifact":"rch-rust-full-linux-amd64","archive_format":"tar.gz","server_binary":"dist/debian-build/bin/r3akt-rch-server","tak_binary":"dist/debian-build/bin/r3akt-tak-service","reticulumd_binary":"dist/debian-build/bin/reticulumd"},
-              {"platform":"Linux Raspberry Pi 64","os":"ubuntu-24.04-arm","artifact":"rch-rust-full-linux-rpi64","archive_format":"tar.gz","server_binary":"target/release/r3akt-rch-server","tak_binary":"target/release/r3akt-tak-service","reticulumd_binary":"../LXMF-rs/target/release/reticulumd"}]'
+              {"platform":"Linux Raspberry Pi 64","os":"ubuntu-22.04-arm","artifact":"rch-rust-full-linux-rpi64","archive_format":"tar.gz","server_binary":"target/release/r3akt-rch-server","tak_binary":"target/release/r3akt-tak-service","reticulumd_binary":"../LXMF-rs/target/release/reticulumd"}]'
           ) }}
 
     steps:
@@ -224,7 +224,7 @@ jobs:
             artifact: rch-desktop-windows-x64-nsis
             bundle_glob: apps/rch-desktop/src-tauri/target/release/bundle/nsis/*.exe
           - platform: Linux x64 AppImage
-            os: ubuntu-latest
+            os: ubuntu-22.04
             artifact: rch-desktop-linux-x64-appimage
             bundle_glob: apps/rch-desktop/src-tauri/target/release/bundle/appimage/*.AppImage
 
