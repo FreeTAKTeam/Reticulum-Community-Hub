@@ -69,17 +69,31 @@ fn pinned_daemon_raw_telemeter_reaches_canonical_map_shape() {
 }
 
 fn event(stripped: bool) -> Value {
+    event_with_field(
+        stripped,
+        &json!({"lat":0.0,"lon":0.0,"alt":-12.5,"updated":1_700_000_000}),
+    )
+}
+fn event_with_field(stripped: bool, field2: &Value) -> Value {
     let f = fixture();
     let hex = f["optional_frame"]["wire_hex"].as_str().unwrap();
-    let mut m = message(json!({"2":{"lat":0.0,"lon":0.0,"alt":-12.5,"updated":1_700_000_000}}));
+    let mut m = message(json!({ "2": field2 }));
     m["id"] = f["optional_frame"]["id"].clone();
     json!({"message":m,"lxmf_bytes_hex":if stripped { &hex[32..] } else {hex}})
 }
 #[test]
 fn journal_recovers_complete_packed_sensors_for_both_wire_framings() {
-    for stripped in [false, true] {
+    let raw = STANDARD
+        .decode(fixture()["optional_telemeter_b64"].as_str().unwrap())
+        .unwrap();
+    // Older daemons project field 2 into a location object; Fabric 0.18 (#789) sends the raw bytes.
+    let shapes = [event(false)["message"]["fields"]["2"].clone(), json!(raw)];
+    for (stripped, field2) in [false, true]
+        .into_iter()
+        .flat_map(|s| shapes.iter().map(move |f| (s, f)))
+    {
         let decoded = r3akt_transport_rns::reticulumd_event_payload_to_payloads(
-            &event(stripped),
+            &event_with_field(stripped, field2),
             fixture()["destination"].as_str().unwrap(),
         )
         .unwrap();
