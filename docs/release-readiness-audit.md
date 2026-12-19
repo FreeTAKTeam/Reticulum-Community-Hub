@@ -13,6 +13,13 @@ limitations, and artifact identity are tracked in
 [`stabilization-v3.0.0-preview.11.md`](stabilization-v3.0.0-preview.11.md).
 The [preview.10 report](stabilization-v3.0.0-preview.10.md) records the earlier release.
 
+## v3.0.0-rc.2 full-platform candidate
+
+RC2 moves the SDK and daemon to Fabric 0.18.0 at
+`779269e06840c8fde2d3ad694891cb16132aea14` (#399); RC1 had shipped Fabric 0.17.0
+at `df14417135ad7b20f19a539705594dd8122a0f89`. See [the RC2 notes](release-notes-v3.0.0-rc.2.md).
+The package matrix and qualification limits are unchanged from RC1.
+
 ## v3.0.0-rc.1 full-platform candidate
 
 RC1 targets the complete server and desktop package matrix and keeps the Fabric
