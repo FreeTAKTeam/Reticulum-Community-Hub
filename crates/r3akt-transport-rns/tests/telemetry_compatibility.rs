@@ -41,7 +41,7 @@ fn actual_columba_codec_preserves_signed_altitude_and_bearing() {
     );
 }
 #[test]
-fn pinned_daemon_location_projection_reaches_canonical_map_shape() {
+fn pinned_daemon_raw_telemeter_reaches_canonical_map_shape() {
     let f = fixture();
     let wire_hex = f["codec_frame"]["wire_hex"].as_str().unwrap();
     let wire: Vec<u8> = (0..wire_hex.len())
@@ -55,12 +55,17 @@ fn pinned_daemon_location_projection_reaches_canonical_map_shape() {
     )
     .unwrap();
     let fields = lxmf::wire_fields::rmpv_to_json(inbound.fields.as_ref().unwrap()).unwrap();
-    assert_eq!(fields, f["daemon_fields"]);
+    // Fabric 0.18 (#789) keeps field 2 as the raw packed telemeter; older daemons sent
+    // the projected `daemon_fields` object, which the durable-broker tests still cover.
+    let packed = STANDARD
+        .decode(f["packed_telemeter_b64"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(fields, json!({ "2": packed }));
     let s = sample(fields);
     assert_eq!(s.telemetry["location"]["latitude"], 0.0);
     assert_eq!(s.telemetry["location"]["altitude"], -12.5);
     assert_eq!(s.timestamp_s, Some(1_700_000_000));
-    assert!(s.packed_telemeter.is_none());
+    assert_eq!(s.packed_telemeter.unwrap(), packed);
 }
 
 fn event(stripped: bool) -> Value {
