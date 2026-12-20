@@ -5227,6 +5227,8 @@ fn openapi_components() -> Value {
                         "type": "array",
                         "items": openapi_schema_ref("ZonePoint")
                     },
+                    "area_m2": { "type": "number" },
+                    "centroid": openapi_schema_ref("ZonePoint"),
                     "created_at": openapi_nullable_date_time_string(),
                     "updated_at": openapi_nullable_date_time_string()
                 },
@@ -15181,7 +15183,15 @@ fn zone_not_found(zone_id: &str) -> ApiError {
 }
 
 fn zone_to_python_value(zone: &ZoneRecord) -> Value {
-    json!({
+    let geo_points: Vec<r3akt_map_core::zone_geometry::ZoneGeoPoint> = zone
+        .points
+        .iter()
+        .map(|point| r3akt_map_core::zone_geometry::ZoneGeoPoint {
+            lat: point.lat,
+            lon: point.lon,
+        })
+        .collect();
+    let mut payload = json!({
         "zone_id": zone.zone_id,
         "name": zone.name,
         "points": zone.points.iter().map(|point| {
@@ -15189,7 +15199,18 @@ fn zone_to_python_value(zone: &ZoneRecord) -> Value {
         }).collect::<Vec<_>>(),
         "created_at": iso8601_from_unix_ms(zone.created_ts_ms),
         "updated_at": iso8601_from_unix_ms(zone.updated_ts_ms)
-    })
+    });
+    if let (Some(metrics), Some(map)) = (
+        r3akt_map_core::zone_geometry::compute_zone_metrics(&geo_points),
+        payload.as_object_mut(),
+    ) {
+        map.insert("area_m2".to_string(), json!(metrics.area_m2));
+        map.insert(
+            "centroid".to_string(),
+            json!({ "lat": metrics.centroid.lat, "lon": metrics.centroid.lon }),
+        );
+    }
+    payload
 }
 
 fn validate_zone_points(points: &[ZonePointRecord]) -> Result<(), ApiError> {

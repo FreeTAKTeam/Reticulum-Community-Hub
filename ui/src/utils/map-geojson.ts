@@ -25,6 +25,8 @@ export interface ZoneFeatureInput {
   id: string;
   name: string;
   points: GeoPoint[];
+  areaM2?: number;
+  centroid?: GeoPoint;
 }
 
 export const toZoneCoordinates = (points: GeoPoint[]): [number, number][][] => [
@@ -189,6 +191,8 @@ export const buildZoneAreaLabelFeatureCollection = (params: {
 }): GeoJSON.FeatureCollection => {
   let points: GeoPoint[] = [];
   let labelName = "";
+  let serverAreaM2: number | undefined;
+  let serverCentroid: GeoPoint | undefined;
   if (params.zoneMode && params.draftPoints.length >= 3) {
     points = params.draftPoints;
     labelName = params.draftPromptValue.trim() || "Draft Zone";
@@ -198,15 +202,21 @@ export const buildZoneAreaLabelFeatureCollection = (params: {
   } else if (params.selectedZone && params.selectedZone.points.length >= 3) {
     points = params.selectedZone.points;
     labelName = params.selectedZone.name;
+    serverAreaM2 = params.selectedZone.areaM2;
+    serverCentroid = params.selectedZone.centroid;
   }
   if (points.length < 3) {
     return { type: "FeatureCollection", features: [] };
   }
-  const centroid = polygonCentroid(points);
+  const centroid = serverCentroid ?? polygonCentroid(points);
   if (!centroid) {
     return { type: "FeatureCollection", features: [] };
   }
-  const areaLabel = formatAreaLabel(polygonAreaSquareMeters(points));
+  const areaM2 =
+    typeof serverAreaM2 === "number" && Number.isFinite(serverAreaM2)
+      ? serverAreaM2
+      : polygonAreaSquareMeters(points);
+  const areaLabel = formatAreaLabel(areaM2);
   const label = labelName ? `${labelName}\n${areaLabel}` : areaLabel;
   return {
     type: "FeatureCollection",

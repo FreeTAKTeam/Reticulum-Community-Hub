@@ -14,6 +14,8 @@ export type Zone = {
   id: string;
   name: string;
   points: Array<{ lat: number; lon: number }>;
+  areaM2?: number;
+  centroid?: { lat: number; lon: number };
   createdAt?: string;
   updatedAt?: string;
 };
@@ -63,10 +65,21 @@ const fromApiZone = (entry: ZoneEntry): Zone | null => {
   if (!zoneId || !name || points.length < 3) {
     return null;
   }
+  const areaM2 = typeof entry.area_m2 === "number" && Number.isFinite(entry.area_m2) ? entry.area_m2 : undefined;
+  const centroid =
+    entry.centroid &&
+    typeof entry.centroid.lat === "number" &&
+    Number.isFinite(entry.centroid.lat) &&
+    typeof entry.centroid.lon === "number" &&
+    Number.isFinite(entry.centroid.lon)
+      ? { lat: entry.centroid.lat, lon: entry.centroid.lon }
+      : undefined;
   return {
     id: zoneId,
     name,
     points,
+    areaM2,
+    centroid,
     createdAt: entry.created_at,
     updatedAt: entry.updated_at,
   };

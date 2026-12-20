@@ -237,6 +237,8 @@ export interface ZoneEntry {
   zone_id?: string;
   name?: string;
   points?: ZonePoint[];
+  area_m2?: number;
+  centroid?: ZonePoint;
   created_at?: string;
   updated_at?: string;
 }
