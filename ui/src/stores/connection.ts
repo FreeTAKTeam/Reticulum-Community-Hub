@@ -1,6 +1,7 @@
 import { computed, watch } from "vue";
 import { ref } from "vue";
 import { defineStore } from "pinia";
+import { registerTransportContextProvider } from "../api/transport-context";
 import { loadJson } from "../utils/storage";
 import { saveJson } from "../utils/storage";
 import { isLoopbackHost, assertSecureTransport } from "../utils/transport-security";
@@ -366,3 +367,5 @@ export const useConnectionStore = defineStore("connection", () => {
     hasValidAuthConfig
   };
 });
+
+registerTransportContextProvider(() => useConnectionStore());
