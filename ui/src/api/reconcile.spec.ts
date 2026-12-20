@@ -5,14 +5,18 @@ const putMock = vi.fn();
 const delMock = vi.fn();
 const requestMock = vi.fn();
 
-vi.mock("./client", () => ({
-  get: vi.fn(),
-  post: (...args: unknown[]) => postMock(...args),
-  patch: vi.fn(),
-  put: (...args: unknown[]) => putMock(...args),
-  del: (...args: unknown[]) => delMock(...args),
-  request: (...args: unknown[]) => requestMock(...args)
-}));
+vi.mock("./client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./client")>();
+  return {
+    ...actual,
+    get: vi.fn(),
+    post: (...args: unknown[]) => postMock(...args),
+    patch: vi.fn(),
+    put: (...args: unknown[]) => putMock(...args),
+    del: (...args: unknown[]) => delMock(...args),
+    request: (...args: unknown[]) => requestMock(...args)
+  };
+});
 
 import { assignMissionTaskWithAsset, reconcileMissionZones } from "./missions";
 import { applyRightsBatch } from "./rights";
@@ -190,5 +194,52 @@ describe("atomic reconciliation API wrappers", () => {
     expect(postMock).toHaveBeenNthCalledWith(3, "/api/r3akt/assignments", expect.objectContaining({ assets: ["a-legacy"] }));
     expect(result.asset?.asset_uid).toBe("a-legacy");
     expect(result.assignment.assignment_uid).toBe("asgn-legacy");
+  });
+
+  it("assignMissionTaskWithAsset does NOT fall back on Rust domain 404 (no orphaned asset)", async () => {
+    const domain404 = Object.assign(new Error("Checklist task 'missing' not found"), {
+      status: 404,
+      body: { detail: "Checklist task 'missing' not found" }
+    });
+    postMock.mockRejectedValueOnce(domain404);
+
+    await expect(
+      assignMissionTaskWithAsset({
+        mission_uid: "m-1",
+        task_uid: "missing",
+        team_member_uid: "tm-1",
+        team_member_rns_identity: "aa11",
+        default_asset_name: "SHOULD-NOT-EXIST"
+      })
+    ).rejects.toBe(domain404);
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("applyRightsBatch does NOT fall back on Rust domain 404", async () => {
+    const domain404 = Object.assign(new Error("Mission 'missing' not found"), {
+      status: 404,
+      body: { detail: "Mission 'missing' not found" }
+    });
+    postMock.mockRejectedValueOnce(domain404);
+
+    await expect(
+      applyRightsBatch({
+        mission_access_changes: [
+          {
+            action: "assign",
+            mission_uid: "missing",
+            subject_type: "team_member",
+            subject_id: "tm-1",
+            role: "MISSION_OWNER"
+          }
+        ],
+        grant_changes: []
+      })
+    ).rejects.toBe(domain404);
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(putMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
   });
 });

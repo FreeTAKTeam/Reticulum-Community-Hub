@@ -229,6 +229,17 @@ impl ReadSet<'_> {
                             "subject_id",
                             Some(subject_id.as_str())
                         );
+                        if let Some(normalized) = normalize_hash(Some(subject_id.as_str()))
+                            && normalized != subject_id
+                        {
+                            select!(
+                                r,
+                                subject_operation_rights,
+                                "rch_subject_operation_rights",
+                                "subject_id",
+                                Some(normalized.as_str())
+                            );
+                        }
                     }
                 }
             }

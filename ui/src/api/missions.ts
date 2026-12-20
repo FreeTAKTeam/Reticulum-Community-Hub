@@ -1,4 +1,4 @@
-import { del as deleteRequest, get, patch as patchRequest, post, put } from "./client";
+import { del as deleteRequest, get, isMissingRouteError, patch as patchRequest, post, put } from "./client";
 import { endpoints } from "./endpoints";
 import type {
   AssetRaw,
@@ -188,8 +188,7 @@ export const assignMissionTaskWithAsset = async (payload: {
       assignment: response.assignment
     };
   } catch (error) {
-    const status = (error as { status?: number } | null)?.status;
-    if (status !== 404 && status !== 405) {
+    if (!isMissingRouteError(error)) {
       throw error;
     }
   }
