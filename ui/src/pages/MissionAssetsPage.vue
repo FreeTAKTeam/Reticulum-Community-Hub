@@ -18,16 +18,10 @@
 import { onMounted } from "vue";
 import { useRoute } from "vue-router";
 import { useRouter } from "vue-router";
+import { queryText } from "../utils/route-query";
 
 const route = useRoute();
 const router = useRouter();
-
-const queryText = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return String(value[0] ?? "").trim();
-  }
-  return String(value ?? "").trim();
-};
 
 onMounted(() => {
   const missionUid = queryText(route.query.mission_uid);

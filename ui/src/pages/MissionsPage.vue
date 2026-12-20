@@ -22,19 +22,13 @@ import { useRoute } from "vue-router";
 import { useRouter } from "vue-router";
 import { useMissionWorkspaceStore } from "../stores/missionWorkspace";
 import { MISSION_DOMAIN_ROUTE_NAMES } from "../types/missions/routes";
+import { queryText } from "../utils/route-query";
 
 const route = useRoute();
 const router = useRouter();
 const workspace = useMissionWorkspaceStore();
 
 const errorMessage = ref("");
-
-const queryText = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return String(value[0] ?? "").trim();
-  }
-  return String(value ?? "").trim();
-};
 
 const isLegacyRequested = (): boolean => {
   const legacy = queryText(route.query.legacy).toLowerCase();

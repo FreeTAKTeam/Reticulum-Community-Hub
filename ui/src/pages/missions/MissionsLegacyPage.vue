@@ -541,12 +541,94 @@ import { toEmergencyActionMessageUpsertPayload } from "./mission-member-status";
 import { toMissionStatusValue } from "./mission-status";
 import { useChecklistTemplateDraft } from "../../composables/useChecklistTemplateDraft";
 import { useChecklistTemplateCrud } from "../../composables/useChecklistTemplateCrud";
+import { useChecklistCsvUpload } from "../../composables/useChecklistCsvUpload";
 import { useAuditExportActions } from "../../composables/missions/useAuditExportActions";
+import { useMissionAllocation } from "../../composables/missions/useMissionAllocation";
+import { useMissionTaskAssignments } from "../../composables/missions/useMissionTaskAssignments";
+import { useMissionZones } from "../../composables/missions/useMissionZones";
+import { useApiErrorToast } from "../../composables/useApiErrorToast";
 import { useToastStore } from "../../stores/toasts";
 import { unwrapApiList } from "../../utils/api-list";
+import { asRecord, toStringList } from "../../utils/records";
+import { queryText } from "../../utils/route-query";
+import { serializeCsvRows } from "../../utils/checklist-csv";
+import {
+  formatAuditTime,
+  formatCountdownSegment,
+  formatDomainEventMessage,
+  fromDatetimeLocalValue,
+  joinCommaSeparated,
+  resolveTeamMemberIdentity,
+  splitCommaSeparated,
+  toAuditTypeLabel,
+  toChecklistColumnPayload,
+  toDatetimeLocalValue,
+  toOptionalInteger
+} from "../../utils/mission-formatting";
+import {
+  broadcastMissionChange,
+  createMission,
+  fetchChecklistTemplates,
+  fetchMissionSnapshots,
+  joinChecklist,
+  linkTeamToMission,
+  publishChecklistToFeed,
+  reconcileMissionZones,
+  unlinkTeamFromMission,
+  updateMission,
+  uploadChecklist
+} from "../../api/missions";
+import {
+  buildChecklistDetailColumns,
+  buildChecklistDetailRows,
+  buildChecklistTemplateSelectionKey,
+  checklistDescriptionLabel,
+  checklistOriginLabel,
+  collectChecklistTemplateOptions,
+  findDueColumnUid,
+  formatChecklistDateTime,
+  mapChecklistRawToView,
+  modeChipClass,
+  normalizeTaskStatus,
+  parseChecklistTemplateSelectionKey,
+  parseDueRelativeMinutes,
+  progressWidth,
+  resolveChecklistTaskName,
+  resolveTaskNameColumnUid,
+  statusChipClass,
+  syncChipClass,
+  toEpoch,
+  toSortedChecklistColumns
+} from "../../utils/checklist-presentation";
+import { importChecklistCsv } from "../../api/checklists";
 import { resolveChecklistCreateEndpoint } from "../../api/checklist-create";
 import { loadJson, saveJson } from "../../utils/storage";
 import { resolveTeamMemberPrimaryLabel } from "../../utils/team-members";
+import type {
+  AssetRaw,
+  AssignmentRaw,
+  ChecklistCellRaw,
+  ChecklistColumnRaw,
+  ChecklistRaw,
+  ChecklistTaskRaw,
+  ChecklistTemplateColumnType,
+  ChecklistTemplateDraftColumn,
+  ChecklistTemplateEditorMode,
+  ChecklistTemplateOption,
+  ChecklistTemplateSourceType,
+  DomainEventRaw,
+  LogEntryRaw,
+  MissionChangeRaw,
+  MissionRaw,
+  SkillRaw,
+  TaskSkillRequirementRaw,
+  TeamMemberRaw,
+  TeamMemberSkillRaw,
+  TeamRaw,
+  TemplateRaw,
+  TopicRaw,
+  ZoneRaw
+} from "../../types/missions/raw";
 
 type PrimaryTab = "mission" | "checklists";
 
@@ -711,218 +793,8 @@ interface AuditEvent {
   details: Record<string, unknown> | null;
 }
 
-interface ChecklistTemplateOption {
-  uid: string;
-  name: string;
-  columns: number;
-  source_type: "template" | "csv_import";
-  task_rows: number;
-  description: string;
-  created_at: string;
-  owner: string;
-}
-
-type ChecklistTemplateSourceType = ChecklistTemplateOption["source_type"];
-type ChecklistTemplateEditorMode = "create" | "edit" | "csv_readonly";
-type ChecklistTemplateColumnType = "SHORT_STRING" | "LONG_STRING" | "INTEGER" | "ACTUAL_TIME" | "RELATIVE_TIME";
-
-interface ChecklistTemplateDraftColumn {
-  column_uid: string;
-  column_name: string;
-  display_order: number;
-  column_type: ChecklistTemplateColumnType;
-  column_editable: boolean;
-  is_removable: boolean;
-  system_key: string | null;
-  background_color: string | null;
-  text_color: string | null;
-}
-
-interface MissionRaw {
-  uid?: string;
-  mission_name?: string | null;
-  description?: string | null;
-  topic_id?: string | null;
-  mission_status?: string | null;
-  path?: string | null;
-  classification?: string | null;
-  tool?: string | null;
-  keywords?: string[] | null;
-  parent_uid?: string | null;
-  feeds?: string[] | null;
-  default_role?: string | null;
-  mission_priority?: number | null;
-  owner_role?: string | null;
-  token?: string | null;
-  invite_only?: boolean | null;
-  expiration?: string | null;
-  mission_rde_role?: string | null;
-  asset_uids?: string[] | null;
-  zones?: string[] | null;
-}
-
-interface TopicRaw {
-  TopicID?: string | null;
-  TopicName?: string | null;
-  TopicPath?: string | null;
-  TopicDescription?: string | null;
-}
-
-interface ChecklistCellRaw {
-  column_uid?: string | null;
-  value?: string | null;
-}
-
-interface ChecklistTaskRaw {
-  task_uid?: string;
-  number?: number;
-  due_relative_minutes?: number | null;
-  user_status?: string | null;
-  task_status?: string | null;
-  due_dtg?: string | null;
-  completed_at?: string | null;
-  is_late?: boolean | null;
-  completed_by_team_member_rns_identity?: string | null;
-  legacy_value?: string | null;
-  cells?: ChecklistCellRaw[];
-}
-
-interface ChecklistColumnRaw {
-  column_uid?: string;
-  column_name?: string | null;
-  column_type?: string | null;
-  system_key?: string | null;
-  column_editable?: boolean | null;
-  display_order?: number | null;
-  is_removable?: boolean | null;
-  background_color?: string | null;
-  text_color?: string | null;
-}
-
-interface ChecklistRaw {
-  uid?: string;
-  mission_id?: string | null;
-  name?: string | null;
-  description?: string | null;
-  created_at?: string | null;
-  created_by_team_member_rns_identity?: string | null;
-  progress_percent?: number | null;
-  origin_type?: string | null;
-  checklist_status?: string | null;
-  mode?: string | null;
-  sync_state?: string | null;
-  counts?: {
-    pending_count?: number | null;
-    late_count?: number | null;
-    complete_count?: number | null;
-  } | null;
-  tasks?: ChecklistTaskRaw[];
-  columns?: ChecklistColumnRaw[];
-}
-
-interface TeamRaw {
-  uid?: string;
-  mission_uid?: string | null;
-  mission_uids?: string[];
-  team_name?: string | null;
-  team_description?: string | null;
-}
-
-interface TeamMemberRaw {
-  uid?: string;
-  team_uid?: string | null;
-  rns_identity?: string | null;
-  display_name?: string | null;
-  role?: string | null;
-  callsign?: string | null;
-  client_identities?: string[];
-}
-
-interface AssetRaw {
-  asset_uid?: string;
-  team_member_uid?: string | null;
-  name?: string | null;
-  asset_type?: string | null;
-  status?: string | null;
-}
-
-interface AssignmentRaw {
-  assignment_uid?: string;
-  mission_uid?: string | null;
-  task_uid?: string | null;
-  team_member_rns_identity?: string | null;
-  status?: string | null;
-  notes?: string | null;
-  assets?: unknown;
-}
-
-interface DomainEventRaw {
-  event_uid?: string;
-  domain?: string | null;
-  aggregate_type?: string | null;
-  aggregate_uid?: string | null;
-  event_type?: string | null;
-  payload?: unknown;
-  payload_summary?: unknown;
-  created_at?: string | null;
-}
-
-interface MissionChangeRaw {
-  uid?: string;
-  mission_uid?: string | null;
-  name?: string | null;
-  timestamp?: string | null;
-  notes?: string | null;
-  change_type?: string | null;
-  hashes?: unknown;
-}
-
-interface LogEntryRaw {
-  entry_uid?: string;
-  mission_uid?: string | null;
-  callsign?: string | null;
-  content?: string | null;
-  server_time?: string | null;
-  client_time?: string | null;
-  content_hashes?: string[] | null;
-  keywords?: string[] | null;
-  created_at?: string | null;
-  updated_at?: string | null;
-}
-
-interface ZoneRaw {
-  zone_id?: string;
-  name?: string;
-  points?: Array<{ lat?: number | null; lon?: number | null }>;
-  created_at?: string | null;
-  updated_at?: string | null;
-}
-
-interface TemplateRaw {
-  uid?: string;
-  template_name?: string | null;
-  description?: string | null;
-  created_at?: string | null;
-  created_by_team_member_rns_identity?: string | null;
-  columns?: unknown;
-}
-
-interface SkillRaw {
-  skill_uid?: string;
-  name?: string | null;
-}
-
-interface TeamMemberSkillRaw {
-  team_member_rns_identity?: string | null;
-  skill_uid?: string | null;
-  level?: number | null;
-}
-
-interface TaskSkillRequirementRaw {
-  task_uid?: string | null;
-}
-
 const toastStore = useToastStore();
+const { handleApiError } = useApiErrorToast({ includeDetail: true });
 const route = useRoute();
 const router = useRouter();
 const { buildTimestampTag, downloadJson, downloadText } = useAuditExportActions();
@@ -931,24 +803,6 @@ const DEFAULT_SOURCE_IDENTITY = "ui.operator";
 const MISSION_SELECTION_STORAGE_KEY = "rth-ui-missions-selected-mission-uid";
 
 const toArray = unwrapApiList;
-const queryText = (value: unknown): string =>
-  Array.isArray(value) ? String(value[0] ?? "").trim() : String(value ?? "").trim();
-
-const asRecord = (value: unknown): Record<string, unknown> => {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  return {};
-};
-
-const toStringList = (value: unknown): string[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .map((item) => String(item ?? "").trim())
-    .filter((item) => item.length > 0);
-};
 
 const toMissionRecord = (entry: MissionRaw): Mission | null => {
   const uid = String(entry.uid ?? "").trim();
@@ -982,432 +836,18 @@ const toMissionRecord = (entry: MissionRaw): Mission | null => {
   };
 };
 
-const splitCommaSeparated = (value: string): string[] =>
-  value
-    .split(",")
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
+const {
+  csvImportFilename,
+  csvImportBase64,
+  csvImportHeaders,
+  csvImportRows,
+  csvImportPreviewRows,
+  clearCsvUpload,
+  prepareCsvUploadPicker,
+  handleCsvUpload
+} = useChecklistCsvUpload();
 
-const joinCommaSeparated = (value: string[] | undefined): string => (value && value.length ? value.join(", ") : "");
-
-const toOptionalInteger = (value: string): number | null => {
-  const text = value.trim();
-  if (!text) {
-    return null;
-  }
-  const parsed = Number(text);
-  if (!Number.isFinite(parsed)) {
-    return null;
-  }
-  return Math.trunc(parsed);
-};
-
-const toDatetimeLocalValue = (value?: string | null): string => {
-  const text = String(value ?? "").trim();
-  if (!text) {
-    return "";
-  }
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) {
-    return "";
-  }
-  const timezoneOffsetMs = parsed.getTimezoneOffset() * 60_000;
-  return new Date(parsed.getTime() - timezoneOffsetMs).toISOString().slice(0, 16);
-};
-
-const fromDatetimeLocalValue = (value: string): string | null => {
-  const text = value.trim();
-  if (!text) {
-    return null;
-  }
-  const parsed = new Date(text);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-  return parsed.toISOString();
-};
-
-const toEpoch = (value?: string | null): number => {
-  if (!value) {
-    return 0;
-  }
-  const parsed = Date.parse(value);
-  if (Number.isNaN(parsed)) {
-    return 0;
-  }
-  return parsed;
-};
-
-const formatCountdownSegment = (value: number): string => {
-  const normalized = Number.isFinite(value) ? Math.max(0, Math.trunc(value)) : 0;
-  return String(normalized).padStart(2, "0");
-};
-
-const normalizeTaskStatus = (value?: string | null): string => {
-  const text = String(value ?? "PENDING").trim().toUpperCase();
-  return text || "PENDING";
-};
-
-const resolveTaskNameColumnUid = (checklist: ChecklistRaw): string | undefined => {
-  const columns = toArray<ChecklistColumnRaw>(checklist.columns);
-  const namedTask = columns.find((column) => String(column.column_name ?? "").trim().toUpperCase() === "TASK");
-  if (namedTask?.column_uid) {
-    return namedTask.column_uid;
-  }
-  const shortString = columns.find(
-    (column) =>
-      String(column.column_type ?? "").trim().toUpperCase() === "SHORT_STRING" &&
-      String(column.system_key ?? "").trim().length === 0
-  );
-  if (shortString?.column_uid) {
-    return shortString.column_uid;
-  }
-  return columns.find((column) => column.column_uid)?.column_uid;
-};
-
-const resolveChecklistTaskName = (
-  checklist: ChecklistRaw,
-  task: ChecklistTaskRaw,
-  preferredColumnUid?: string
-): string => {
-  const cells = toArray<ChecklistCellRaw>(task.cells);
-  const taskColumnUid = preferredColumnUid ?? resolveTaskNameColumnUid(checklist);
-  if (taskColumnUid) {
-    const preferredCell = cells.find((cell) => String(cell.column_uid ?? "").trim() === taskColumnUid);
-    if (typeof preferredCell?.value === "string" && preferredCell.value.trim()) {
-      return preferredCell.value.trim();
-    }
-  }
-  const firstTextCell = cells.find((cell) => typeof cell.value === "string" && cell.value.trim().length > 0);
-  if (typeof firstTextCell?.value === "string") {
-    return firstTextCell.value.trim();
-  }
-  const legacyValue = String(task.legacy_value ?? "").trim();
-  if (legacyValue) {
-    return legacyValue;
-  }
-  if (typeof task.number === "number") {
-    return `Task ${task.number}`;
-  }
-  const taskUid = String(task.task_uid ?? "").trim();
-  if (taskUid) {
-    return `Task ${taskUid.slice(0, 8)}`;
-  }
-  return "Task";
-};
-
-const resolveColumnUidByNames = (checklist: ChecklistRaw, candidateNames: string[]): string | undefined => {
-  const normalizedCandidates = candidateNames.map((name) => name.trim().toUpperCase()).filter((name) => name.length > 0);
-  if (!normalizedCandidates.length) {
-    return undefined;
-  }
-  const columns = toArray<ChecklistColumnRaw>(checklist.columns);
-  const exactMatch = columns.find((column) =>
-    normalizedCandidates.includes(String(column.column_name ?? "").trim().toUpperCase())
-  );
-  if (exactMatch?.column_uid) {
-    return exactMatch.column_uid;
-  }
-  return undefined;
-};
-
-const resolveTaskDescription = (
-  checklist: ChecklistRaw,
-  task: ChecklistTaskRaw,
-  preferredDescriptionColumnUid?: string,
-  preferredTaskColumnUid?: string
-): string => {
-  const cells = toArray<ChecklistCellRaw>(task.cells);
-  if (preferredDescriptionColumnUid) {
-    const descriptionCell = cells.find(
-      (cell) => String(cell.column_uid ?? "").trim() === preferredDescriptionColumnUid
-    );
-    if (typeof descriptionCell?.value === "string" && descriptionCell.value.trim()) {
-      return descriptionCell.value.trim();
-    }
-  }
-  const fallback = cells.find((cell) => {
-    const columnUid = String(cell.column_uid ?? "").trim();
-    if (!columnUid || (preferredTaskColumnUid && columnUid === preferredTaskColumnUid)) {
-      return false;
-    }
-    return typeof cell.value === "string" && cell.value.trim().length > 0;
-  });
-  if (typeof fallback?.value === "string") {
-    return fallback.value.trim();
-  }
-  return "";
-};
-
-const extractErrorDetail = (error: ApiError): string | undefined => {
-  if (typeof error.body === "string" && error.body.trim()) {
-    return error.body.trim();
-  }
-  const payload = asRecord(error.body);
-  const detail = payload.detail;
-  if (typeof detail === "string" && detail.trim()) {
-    return detail.trim();
-  }
-  return undefined;
-};
-
-const handleApiError = (error: unknown, fallback: string) => {
-  const apiError = error as ApiError;
-  if (apiError?.status === 401) {
-    toastStore.push("Authentication required. Check your credentials.", "warning");
-    return;
-  }
-  if (apiError?.status === 403) {
-    toastStore.push("Forbidden. Your account lacks permission for this action.", "warning");
-    return;
-  }
-  if (error instanceof Error && apiError?.status === undefined) {
-    toastStore.push(`${fallback}: ${error.message}`, "warning");
-    return;
-  }
-  const detail = extractErrorDetail(apiError);
-  toastStore.push(detail ? `${fallback}: ${detail}` : fallback, "danger");
-};
-
-const formatAuditTime = (value?: string | null): string => {
-  if (!value) {
-    return "--:--:--";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleTimeString([], { hour12: false });
-};
-
-const toAuditTypeLabel = (value?: string | null): string => {
-  const text = String(value ?? "").trim();
-  if (!text) {
-    return "ACTIVITY";
-  }
-  return text.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").toUpperCase() || "ACTIVITY";
-};
-
-const formatChecklistDateTime = (value?: string | null): string => {
-  if (!value) {
-    return "--";
-  }
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return parsed.toLocaleString();
-};
-
-const formatDueRelativeMinutesLabel = (value?: number | null): string => {
-  const minutes = Number(value);
-  if (!Number.isFinite(minutes)) {
-    return "-";
-  }
-  const rounded = Math.trunc(minutes);
-  const sign = rounded < 0 ? "-" : "+";
-  const abs = Math.abs(rounded);
-  const hours = String(Math.trunc(abs / 60)).padStart(2, "0");
-  const mins = String(abs % 60).padStart(2, "0");
-  return `T${sign}${hours}:${mins}`;
-};
-
-const formatDomainEventMessage = (event: DomainEventRaw): string => {
-  const payload = asRecord(event.payload ?? event.payload_summary);
-  const name = payload.name;
-  if (typeof name === "string" && name.trim()) {
-    return name.trim();
-  }
-  const notes = payload.notes;
-  if (typeof notes === "string" && notes.trim()) {
-    return notes.trim();
-  }
-  const checklistUid = payload.checklist_uid;
-  if (typeof checklistUid === "string" && checklistUid.trim()) {
-    return `Checklist ${checklistUid.trim()}`;
-  }
-  const missionUid = payload.mission_uid ?? payload.mission_id;
-  if (typeof missionUid === "string" && missionUid.trim()) {
-    return `Mission ${missionUid.trim()}`;
-  }
-  return String(event.event_type ?? "domain.event").trim() || "domain.event";
-};
-
-const CHECKLIST_TEMPLATE_SELECTION_SEPARATOR = "::";
-const buildChecklistTemplateSelectionKey = (uid: string, sourceType: ChecklistTemplateSourceType): string => {
-  const normalizedUid = String(uid ?? "").trim();
-  return normalizedUid ? `${sourceType}${CHECKLIST_TEMPLATE_SELECTION_SEPARATOR}${normalizedUid}` : "";
-};
-const parseChecklistTemplateSelectionKey = (
-  value?: string | null
-): { uid: string; sourceType: ChecklistTemplateSourceType | "" } => {
-  const normalized = String(value ?? "").trim();
-  if (!normalized) {
-    return { uid: "", sourceType: "" };
-  }
-  const separatorIndex = normalized.indexOf(CHECKLIST_TEMPLATE_SELECTION_SEPARATOR);
-  if (separatorIndex < 0) {
-    return { uid: normalized, sourceType: "" };
-  }
-  const sourceType = normalized.slice(0, separatorIndex).trim() as ChecklistTemplateSourceType;
-  const uid = normalized.slice(separatorIndex + CHECKLIST_TEMPLATE_SELECTION_SEPARATOR.length).trim();
-  if ((sourceType === "template" || sourceType === "csv_import") && uid) {
-    return { uid, sourceType };
-  }
-  return { uid, sourceType: "" };
-};
-
-const parseCsvRows = (payload: string): string[][] => {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-  for (let index = 0; index < payload.length; index += 1) {
-    const char = payload[index];
-    if (inQuotes) {
-      if (char === "\"") {
-        if (payload[index + 1] === "\"") {
-          cell += "\"";
-          index += 1;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cell += char;
-      }
-      continue;
-    }
-    if (char === "\"") {
-      inQuotes = true;
-      continue;
-    }
-    if (char === ",") {
-      row.push(cell);
-      cell = "";
-      continue;
-    }
-    if (char === "\n" || char === "\r") {
-      if (char === "\r" && payload[index + 1] === "\n") {
-        index += 1;
-      }
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-      continue;
-    }
-    cell += char;
-  }
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-};
-
-const normalizeCsvRows = (rows: string[][]): string[][] => {
-  return rows
-    .map((row, rowIndex) =>
-      row.map((cell, columnIndex) => {
-        const cleanCell = rowIndex === 0 && columnIndex === 0 ? cell.replace(/^\uFEFF/, "") : cell;
-        return cleanCell.trim();
-      })
-    )
-    .filter((row) => row.some((cell) => cell.length > 0));
-};
-
-const uint8ArrayToBase64 = (bytes: Uint8Array): string => {
-  const chunkSize = 0x8000;
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    const chunk = bytes.subarray(index, index + chunkSize);
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
-};
-
-const escapeCsvCell = (value: string): string => {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, "\"\"")}"`;
-  }
-  return value;
-};
-
-const csvImportFilename = ref("");
-const csvImportBase64 = ref("");
-const csvImportHeaders = ref<string[]>([]);
-const csvImportRows = ref<string[][]>([]);
-const csvImportPreviewRows = computed(() => csvImportRows.value.slice(0, 12));
-
-const clearCsvUpload = () => {
-  csvImportFilename.value = "";
-  csvImportBase64.value = "";
-  csvImportHeaders.value = [];
-  csvImportRows.value = [];
-};
-
-const prepareCsvUploadPicker = (event: MouseEvent) => {
-  const uploadInput = event.currentTarget as HTMLInputElement | null;
-  if (!uploadInput) {
-    return;
-  }
-  uploadInput.value = "";
-};
-
-const isCsvFilename = (filename: string): boolean => {
-  const normalized = String(filename ?? "").toLowerCase();
-  return normalized.endsWith(".csv") || normalized.endsWith(".cvf");
-};
-
-const renderUploadedCsv = (): string => {
-  const rows = [csvImportHeaders.value, ...csvImportRows.value];
-  return rows.map((row) => row.map((cell) => escapeCsvCell(String(cell ?? ""))).join(",")).join("\n");
-};
-
-const handleCsvUpload = async (event: Event) => {
-  const target = event.target as HTMLInputElement | null;
-  const file = target?.files?.[0];
-  if (!file) {
-    clearCsvUpload();
-    return;
-  }
-  try {
-    if (!isCsvFilename(file.name)) {
-      throw new Error("Select a file with .csv extension");
-    }
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = new TextDecoder("utf-8").decode(bytes);
-    const parsedRows = normalizeCsvRows(parseCsvRows(text));
-    if (parsedRows.length < 2) {
-      throw new Error("CSV must include a header row and at least one task row");
-    }
-    const headerRow = parsedRows[0];
-    const taskRows = parsedRows.slice(1);
-    const maxColumns = taskRows.reduce((max, row) => Math.max(max, row.length), headerRow.length);
-    if (maxColumns <= 0) {
-      throw new Error("CSV header row is empty");
-    }
-    const headers = Array.from({ length: maxColumns }, (_, index) => {
-      const value = String(headerRow[index] ?? "").trim();
-      return value || `Column ${index + 1}`;
-    });
-    const normalizedTaskRows = taskRows.map((row) =>
-      headers.map((_, columnIndex) => String(row[columnIndex] ?? "").trim())
-    );
-    csvImportFilename.value = file.name;
-    csvImportBase64.value = uint8ArrayToBase64(bytes);
-    csvImportHeaders.value = headers;
-    csvImportRows.value = normalizedTaskRows;
-    toastStore.push(`Loaded ${file.name}: ${normalizedTaskRows.length} task rows`, "info");
-  } catch (error) {
-    clearCsvUpload();
-    if (error instanceof Error) {
-      toastStore.push(`CSV upload failed: ${error.message}`, "warning");
-      return;
-    }
-    toastStore.push("CSV upload failed", "warning");
-  }
-};
+const renderUploadedCsv = (): string => serializeCsvRows([csvImportHeaders.value, ...csvImportRows.value]);
 
 const missions = ref<Mission[]>([]);
 const topicRecords = ref<TopicRaw[]>([]);
@@ -1617,81 +1057,9 @@ const hydrateChecklistRecord = async (checklistUid: string): Promise<ChecklistRa
   return detail;
 };
 
-const checklists = computed<Checklist[]>(() => {
-  return checklistRecords.value
-    .map((entry) => {
-      const checklistUid = String(entry.uid ?? "").trim();
-      if (!checklistUid) {
-        return null;
-      }
-      const preferredTaskColumnUid = resolveTaskNameColumnUid(entry);
-      const preferredDescriptionColumnUid = resolveColumnUidByNames(entry, ["DESCRIPTION", "DETAILS", "NOTES"]);
-      const tasks = toArray<ChecklistTaskRaw>(entry.tasks)
-        .map((task) => {
-          const taskUid = String(task.task_uid ?? "").trim();
-          const taskStatus = normalizeTaskStatus(task.task_status ?? task.user_status);
-          const taskName = resolveChecklistTaskName(entry, task, preferredTaskColumnUid);
-          const taskDescription = resolveTaskDescription(
-            entry,
-            task,
-            preferredDescriptionColumnUid,
-            preferredTaskColumnUid
-          );
-          const assignee = String(task.completed_by_team_member_rns_identity ?? "").trim();
-          return {
-            id: taskUid || `${checklistUid}-task-${String(task.number ?? "0")}`,
-            number: Number(task.number ?? 0),
-            name: taskName,
-            description: taskDescription,
-            status: taskStatus,
-            assignee: assignee || "-",
-            due_dtg: String(task.due_dtg ?? ""),
-            due_relative_minutes: Number.isFinite(Number(task.due_relative_minutes))
-              ? Math.trunc(Number(task.due_relative_minutes))
-              : null,
-            completed_at: String(task.completed_at ?? ""),
-            cells: toArray<ChecklistCellRaw>(task.cells).length
-          };
-        })
-        .sort((left, right) => left.number - right.number);
-      const missionUid = String(entry.mission_id ?? "").trim();
-      const pendingCount = Number(entry.counts?.pending_count ?? NaN);
-      const lateCount = Number(entry.counts?.late_count ?? NaN);
-      const completeCount = Number(entry.counts?.complete_count ?? NaN);
-      let computedPending = 0;
-      let computedLate = 0;
-      let computedComplete = 0;
-      tasks.forEach((task) => {
-        const status = normalizeTaskStatus(task.status);
-        if (status.startsWith("COMPLETE")) {
-          computedComplete += 1;
-          return;
-        }
-        if (status === "LATE") {
-          computedLate += 1;
-          return;
-        }
-        computedPending += 1;
-      });
-      return {
-        uid: checklistUid,
-        mission_uid: missionUid,
-        name: String(entry.name ?? checklistUid),
-        description: String(entry.description ?? ""),
-        created_at: String(entry.created_at ?? ""),
-        mode: String(entry.mode ?? "UNKNOWN"),
-        sync_state: String(entry.sync_state ?? "UNKNOWN"),
-        origin_type: String(entry.origin_type ?? ""),
-        checklist_status: normalizeTaskStatus(entry.checklist_status),
-        progress: Number(entry.progress_percent ?? 0),
-        pending_count: Number.isFinite(pendingCount) ? pendingCount : computedPending,
-        late_count: Number.isFinite(lateCount) ? lateCount : computedLate,
-        complete_count: Number.isFinite(completeCount) ? completeCount : computedComplete,
-        tasks
-      };
-    })
-    .filter((entry): entry is Checklist => entry !== null);
-});
+const checklists = computed<Checklist[]>(() =>
+  checklistRecords.value.map(mapChecklistRawToView).filter((entry): entry is Checklist => entry !== null)
+);
 
 const teams = computed<Team[]>(() => {
   const collectTeamMissionUids = (entry: TeamRaw): string[] => {
@@ -1719,75 +1087,11 @@ const teams = computed<Team[]>(() => {
     .filter((entry): entry is Team => entry !== null);
 });
 
-const hasPopulatedChecklistCells = (checklist: ChecklistRaw): boolean =>
-  toArray<ChecklistTaskRaw>(checklist.tasks).some((task) =>
-    toArray<ChecklistCellRaw>(task.cells).some((cell) => String(cell.value ?? "").trim().length > 0)
-  );
-
-const isRenderableCsvImportTemplate = (checklist: ChecklistRaw): boolean => {
-  const nonDueColumns = toArray<ChecklistColumnRaw>(checklist.columns).filter(
-    (column) => String(column.system_key ?? "").trim().toUpperCase() !== "DUE_RELATIVE_DTG"
-  );
-  if (nonDueColumns.length > 1) {
-    return true;
-  }
-  return hasPopulatedChecklistCells(checklist);
-};
-
-const collectChecklistTemplateOptions = (): ChecklistTemplateOption[] => {
-  const serverTemplates: ChecklistTemplateOption[] = [];
-  templateRecords.value.forEach((entry) => {
-    const uid = String(entry.uid ?? "").trim();
-    if (!uid) {
-      return;
-    }
-    serverTemplates.push({
-      uid,
-      name: String(entry.template_name ?? uid),
-      columns: toArray<ChecklistColumnRaw>(entry.columns).length,
-      source_type: "template",
-      task_rows: 0,
-      description: String(entry.description ?? "").trim(),
-      created_at: String(entry.created_at ?? ""),
-      owner: String(entry.created_by_team_member_rns_identity ?? "").trim()
-    });
-  });
-
-  const csvImportedTemplates: ChecklistTemplateOption[] = [];
-  checklistRecords.value.forEach((entry) => {
-    const uid = String(entry.uid ?? "").trim();
-    if (!uid) {
-      return;
-    }
-    const originType = String(entry.origin_type ?? "").trim().toUpperCase();
-    if (originType !== "CSV_IMPORT" || !isRenderableCsvImportTemplate(entry)) {
-      return;
-    }
-    csvImportedTemplates.push({
-      uid,
-      name: String(entry.name ?? uid),
-      columns: toArray<ChecklistColumnRaw>(entry.columns).length,
-      source_type: "csv_import",
-      task_rows: toArray<ChecklistTaskRaw>(entry.tasks).length,
-      description: String(entry.description ?? "").trim(),
-      created_at: String(entry.created_at ?? ""),
-      owner: String(entry.created_by_team_member_rns_identity ?? "").trim()
-    });
-  });
-
-  const seen = new Set<string>();
-  return [...serverTemplates, ...csvImportedTemplates].filter((entry) => {
-    if (seen.has(entry.uid)) {
-      return false;
-    }
-    seen.add(entry.uid);
-    return true;
-  });
-};
-
-const checklistTemplateOptions = computed<ChecklistTemplateOption[]>(() => {
-  return collectChecklistTemplateOptions().sort((left, right) => left.name.localeCompare(right.name));
-});
+const checklistTemplateOptions = computed<ChecklistTemplateOption[]>(() =>
+  collectChecklistTemplateOptions(templateRecords.value, checklistRecords.value).sort((left, right) =>
+    left.name.localeCompare(right.name)
+  )
+);
 
 const checklistTemplateSelectOptions = computed(() => {
   return checklistTemplateOptions.value.map((entry) => ({
@@ -1821,14 +1125,6 @@ const skillNameByUid = computed(() => {
 });
 
 const normalizeIdentity = (value: string): string => String(value ?? "").trim().toLowerCase();
-
-const resolveTeamMemberIdentity = (entry: TeamMemberRaw): string => {
-  const rnsIdentity = String(entry.rns_identity ?? "").trim();
-  if (rnsIdentity) {
-    return rnsIdentity;
-  }
-  return toStringList(entry.client_identities)[0] ?? "";
-};
 
 const teamMemberPrimaryLabel = (entry: TeamMemberRaw): string => {
   const identity = resolveTeamMemberIdentity(entry);
@@ -2309,111 +1605,9 @@ const checklistDetailRaw = computed(() => {
   return checklistRecords.value.find((entry) => String(entry.uid ?? "").trim() === detailUid) ?? null;
 });
 
-const checklistDetailColumns = computed(() => {
-  const checklist = checklistDetailRaw.value;
-  if (!checklist) {
-    return [] as Array<{ uid: string; name: string }>;
-  }
+const checklistDetailColumns = computed(() => buildChecklistDetailColumns(checklistDetailRaw.value));
 
-  const dueColumnUid =
-    toArray<ChecklistColumnRaw>(checklist.columns).find(
-      (column) => String(column.system_key ?? "").trim().toUpperCase() === "DUE_RELATIVE_DTG"
-    )?.column_uid ?? "";
-
-  const columns = toArray<ChecklistColumnRaw>(checklist.columns)
-    .map((column) => ({
-      uid: String(column.column_uid ?? "").trim(),
-      name: String(column.column_name ?? "").trim(),
-      system_key: String(column.system_key ?? "").trim().toUpperCase(),
-      display_order: Number(column.display_order ?? 0)
-    }))
-    .filter((column) => column.uid.length > 0 && column.system_key !== "DUE_RELATIVE_DTG")
-    .sort((left, right) => left.display_order - right.display_order);
-  const mergedColumns = [...columns];
-  const knownColumnUids = new Set(mergedColumns.map((column) => column.uid));
-  toArray<ChecklistTaskRaw>(checklist.tasks).forEach((task) => {
-    toArray<ChecklistCellRaw>(task.cells).forEach((cell) => {
-      const columnUid = String(cell.column_uid ?? "").trim();
-      if (!columnUid || columnUid === String(dueColumnUid).trim() || knownColumnUids.has(columnUid)) {
-        return;
-      }
-      knownColumnUids.add(columnUid);
-      mergedColumns.push({
-        uid: columnUid,
-        name: "",
-        system_key: "",
-        display_order: mergedColumns.length + 1000
-      });
-    });
-  });
-
-  return mergedColumns.map((column, index) => ({
-    uid: column.uid,
-    name: column.name || `Column ${index + 1}`
-  }));
-});
-
-const checklistDetailRows = computed(() => {
-  const checklist = checklistDetailRaw.value;
-  if (!checklist) {
-    return [] as Array<{
-      id: string;
-      task_uid: string;
-      number: number;
-      done: boolean;
-      column_values: Record<string, string>;
-      due: string;
-      status: string;
-      completeDtg: string;
-    }>;
-  }
-  const preferredTaskColumnUid = resolveTaskNameColumnUid(checklist);
-  const dueColumnUid =
-    toArray<ChecklistColumnRaw>(checklist.columns).find(
-      (column) => String(column.system_key ?? "").trim().toUpperCase() === "DUE_RELATIVE_DTG"
-    )?.column_uid ?? "";
-  return toArray<ChecklistTaskRaw>(checklist.tasks)
-    .map((task) => {
-      const taskUid = String(task.task_uid ?? "").trim();
-      const status = normalizeTaskStatus(task.task_status ?? task.user_status);
-      const done = status.startsWith("COMPLETE");
-      const dueDtg = String(task.due_dtg ?? "").trim();
-      let due = dueDtg ? formatChecklistDateTime(dueDtg) : "-";
-      if (!dueDtg && task.due_relative_minutes !== null && task.due_relative_minutes !== undefined) {
-        due = formatDueRelativeMinutesLabel(task.due_relative_minutes);
-      } else if (!dueDtg && dueColumnUid) {
-        const dueCell = toArray<ChecklistCellRaw>(task.cells).find(
-          (cell) => String(cell.column_uid ?? "").trim() === String(dueColumnUid).trim()
-        );
-        if (typeof dueCell?.value === "string" && dueCell.value.trim()) {
-          due = dueCell.value.trim();
-        }
-      }
-      return {
-        id: taskUid || `task-${String(task.number ?? 0)}`,
-        task_uid: taskUid,
-        number: Number(task.number ?? 0),
-        done,
-        column_values: (() => {
-          const values = toArray<ChecklistCellRaw>(task.cells).reduce((map, cell) => {
-            const columnUid = String(cell.column_uid ?? "").trim();
-            if (columnUid) {
-              map[columnUid] = String(cell.value ?? "").trim();
-            }
-            return map;
-          }, {} as Record<string, string>);
-          if (preferredTaskColumnUid && !values[preferredTaskColumnUid]) {
-            values[preferredTaskColumnUid] = resolveChecklistTaskName(checklist, task, preferredTaskColumnUid);
-          }
-          return values;
-        })(),
-        due,
-        status,
-        completeDtg: formatChecklistDateTime(task.completed_at)
-      };
-    })
-    .sort((left, right) => left.number - right.number);
-});
+const checklistDetailRows = computed(() => buildChecklistDetailRows(checklistDetailRaw.value));
 
 const missionNameByUid = computed(() => {
   const map = new Map<string, string>();
@@ -3201,65 +2395,6 @@ const showAssetArea = computed(() => {
   return ["assetRegistry", "assignAssets", "taskAssignmentWorkspace"].includes(secondaryScreen.value);
 });
 
-const progressWidth = (value: number): string => {
-  if (!Number.isFinite(value)) {
-    return "0%";
-  }
-  return `${Math.max(0, Math.min(100, Math.round(value)))}%`;
-};
-
-const statusChipClass = (status: string): string => {
-  const normalized = normalizeTaskStatus(status);
-  if (normalized.startsWith("COMPLETE")) {
-    return "checklist-chip-success";
-  }
-  if (normalized === "LATE") {
-    return "checklist-chip-warning";
-  }
-  return "checklist-chip-info";
-};
-
-const syncChipClass = (syncState: string): string => {
-  const normalized = String(syncState ?? "").trim().toUpperCase();
-  if (normalized === "SYNCED") {
-    return "checklist-chip-success";
-  }
-  if (normalized === "PENDING") {
-    return "checklist-chip-warning";
-  }
-  return "checklist-chip-info";
-};
-
-const modeChipClass = (mode: string): string => {
-  const normalized = String(mode ?? "").trim().toUpperCase();
-  if (normalized === "ONLINE") {
-    return "checklist-chip-info";
-  }
-  if (normalized === "OFFLINE") {
-    return "checklist-chip-warning";
-  }
-  return "checklist-chip-muted";
-};
-
-const checklistOriginLabel = (originType?: string | null): string => {
-  const normalized = String(originType ?? "").trim().toUpperCase();
-  if (normalized === "CSV_IMPORT") {
-    return "CSV IMPORT";
-  }
-  if (normalized === "RCH_TEMPLATE") {
-    return "TEMPLATE";
-  }
-  if (normalized === "BLANK_TEMPLATE") {
-    return "BLANK";
-  }
-  return normalized || "UNSPECIFIED";
-};
-
-const checklistDescriptionLabel = (description: string): string => {
-  const text = String(description ?? "").trim();
-  return text || "No description provided";
-};
-
 const openChecklistDetailView = async (checklistUid: string) => {
   const uid = String(checklistUid ?? "").trim();
   if (!uid) {
@@ -3724,149 +2859,40 @@ const resolveMissionChecklistRaw = (missionUid: string): ChecklistRaw | null => 
   return candidates[0] ?? null;
 };
 
-const resetTeamAllocationModalDraft = () => {
-  teamAllocationExistingTeamUid.value = teamAllocationExistingTeamOptions.value[1]?.value ?? "";
-  const missionName = String(selectedMission.value?.mission_name ?? "Mission").trim() || "Mission";
-  teamAllocationNewTeamName.value = `${missionName} Team ${missionTeams.value.length + 1}`;
-  teamAllocationNewTeamDescription.value = "";
-};
+const selectedMissionName = computed(() => String(selectedMission.value?.mission_name ?? "Mission").trim() || "Mission");
 
-const openTeamAllocationModal = () => {
-  ensureMissionSelected();
-  resetTeamAllocationModalDraft();
-  teamAllocationModalOpen.value = true;
-};
-
-const closeTeamAllocationModal = () => {
-  if (teamAllocationSubmitting.value) {
-    return;
-  }
-  teamAllocationModalOpen.value = false;
-};
-
-const assignExistingTeamToMission = async () => {
-  const missionUid = ensureMissionSelected();
-  const teamUid = teamAllocationExistingTeamUid.value.trim();
-  if (!teamUid) {
-    throw new Error("Select a team to assign");
-  }
-  if (missionTeamUidSet.value.has(teamUid)) {
-    throw new Error("Selected team is already linked to this mission");
-  }
-  teamAllocationSubmitting.value = true;
-  try {
-    const updated = await put<TeamRaw>(
-      `${endpoints.r3aktTeams}/${encodeURIComponent(teamUid)}/missions/${encodeURIComponent(missionUid)}`
-    );
-    if (updated?.uid) {
-      upsertTeamRecord(updated);
-    } else {
-      updateTeamMissionLink(teamUid, missionUid, true);
-    }
-    teamAllocationModalOpen.value = false;
-    toastStore.push("Team linked to mission", "success");
-  } catch (error) {
-    handleApiError(error, "Unable to link team to mission");
-  } finally {
-    teamAllocationSubmitting.value = false;
-  }
-};
-
-const createMissionTeamFromModal = async () => {
-  const missionUid = ensureMissionSelected();
-  const teamName = teamAllocationNewTeamName.value.trim();
-  if (!teamName) {
-    throw new Error("Team name is required");
-  }
-  teamAllocationSubmitting.value = true;
-  try {
-    const created = await post<TeamRaw>(endpoints.r3aktTeams, {
-      mission_uid: missionUid,
-      mission_uids: [missionUid],
-      team_name: teamName,
-      team_description: teamAllocationNewTeamDescription.value.trim() || "Created from Mission workspace"
-    });
-    upsertTeamRecord(created);
-    teamAllocationModalOpen.value = false;
-    toastStore.push("Mission team created", "success");
-  } catch (error) {
-    handleApiError(error, "Unable to create mission team");
-  } finally {
-    teamAllocationSubmitting.value = false;
-  }
-};
-
-const resetMemberAllocationModalDraft = () => {
-  memberAllocationTeamUid.value = missionTeams.value[0]?.uid ?? "";
-  memberAllocationMemberUid.value = "";
-};
-
-const openMemberAllocationModal = () => {
-  ensureMissionSelected();
-  if (!missionTeams.value.length) {
-    throw new Error("Assign a team to this mission before adding members");
-  }
-  resetMemberAllocationModalDraft();
-  memberAllocationModalOpen.value = true;
-};
-
-const closeMemberAllocationModal = () => {
-  if (memberAllocationSubmitting.value) {
-    return;
-  }
-  memberAllocationModalOpen.value = false;
-};
-
-const assignExistingMemberToTeam = async () => {
-  const selectedMemberUid = memberAllocationMemberUid.value.trim();
-  const teamUid = memberAllocationTeamUid.value.trim();
-  if (!selectedMemberUid || !teamUid) {
-    throw new Error("Select both a team and a member");
-  }
-
-  const selectedMember = memberRecords.value.find((entry) => String(entry.uid ?? "").trim() === selectedMemberUid);
-  if (!selectedMember) {
-    throw new Error("Selected member could not be resolved");
-  }
-  const identity = resolveTeamMemberIdentity(selectedMember);
-  if (!identity) {
-    throw new Error("Selected member has no RNS identity");
-  }
-  if (String(selectedMember.team_uid ?? "").trim() === teamUid) {
-    throw new Error("Selected member is already assigned to this team");
-  }
-
-  memberAllocationSubmitting.value = true;
-  try {
-    const updated = await post<TeamMemberRaw>(endpoints.r3aktTeamMembers, {
-      uid: selectedMemberUid,
-      team_uid: teamUid,
-      rns_identity: identity,
-      display_name: String(selectedMember.display_name ?? selectedMember.callsign ?? identity).trim() || identity,
-      role: selectedMember.role ?? "TEAM_MEMBER",
-      callsign: selectedMember.callsign ?? null
-    });
-    upsertMemberRecord(updated);
-    memberAllocationModalOpen.value = false;
-    toastStore.push("Team member assigned", "success");
-  } catch (error) {
-    handleApiError(error, "Unable to assign team member");
-  } finally {
-    memberAllocationSubmitting.value = false;
-  }
-};
-
-const openTeamMemberCreateWorkspace = async () => {
-  const preferredTeamUid = memberAllocationTeamUid.value.trim() || missionTeams.value[0]?.uid || "";
-  await router.push({
-    path: "/users",
-    query: {
-      tab: "team-members",
-      create_team_member: "1",
-      team_uid: preferredTeamUid || undefined
-    }
-  });
-};
+const {
+  openTeamAllocationModal,
+  closeTeamAllocationModal,
+  assignExistingTeamToMission,
+  createMissionTeamFromModal,
+  openMemberAllocationModal,
+  closeMemberAllocationModal,
+  assignExistingMemberToTeam,
+  openTeamMemberCreateWorkspace
+} = useMissionAllocation({
+  router,
+  ensureMissionSelected,
+  selectedMissionName,
+  missionTeams,
+  missionTeamUidSet,
+  teamAllocationExistingTeamOptions,
+  memberRecords,
+  teamAllocationModalOpen,
+  teamAllocationSubmitting,
+  teamAllocationExistingTeamUid,
+  teamAllocationNewTeamName,
+  teamAllocationNewTeamDescription,
+  memberAllocationModalOpen,
+  memberAllocationSubmitting,
+  memberAllocationTeamUid,
+  memberAllocationMemberUid,
+  upsertTeamRecord,
+  updateTeamMissionLink,
+  upsertMemberRecord,
+  pushToast: (message, tone) => toastStore.push(message, tone),
+  handleApiError
+});
 
 const addTeamAction = async () => {
   openTeamAllocationModal();
@@ -3874,19 +2900,6 @@ const addTeamAction = async () => {
 
 const addMemberAction = async () => {
   openMemberAllocationModal();
-};
-
-const ensureMemberIdentityForMission = async (): Promise<{ uid: string; identity: string }> => {
-  const member = missionMembers.value[0];
-  if (!member) {
-    throw new Error("No mission member is assigned. Use Add Member to assign existing team members.");
-  }
-  const raw = memberRecords.value.find((entry) => String(entry.uid ?? "").trim() === member.uid);
-  const identity = raw ? resolveTeamMemberIdentity(raw) : "";
-  if (!identity) {
-    throw new Error("Mission member identity is missing");
-  }
-  return { uid: member.uid, identity };
 };
 
 const ensureChecklistTaskContext = async (): Promise<{ checklistUid: string; taskUid: string }> => {
@@ -3918,31 +2931,35 @@ const ensureChecklistTaskContext = async (): Promise<{ checklistUid: string; tas
   return { checklistUid, taskUid };
 };
 
-const deployAssetAction = async () => {
-  const member = missionMembers.value[0];
-  const payload: Record<string, unknown> = {
-    name: `ASSET-${buildTimestampTag().slice(-6)}`,
-    asset_type: "FIELD_UNIT",
-    status: "AVAILABLE"
-  };
-  if (member?.uid) {
-    payload.team_member_uid = member.uid;
-  }
-  const created = await post<AssetRaw>(endpoints.r3aktAssets, payload);
-  upsertAssetRecord(created);
-};
+const {
+  ensureMemberIdentityForMission,
+  deployAssetAction,
+  assignTaskAction,
+  reassignTaskAction,
+  revokeAssignmentAction
+} = useMissionTaskAssignments({
+  ensureMissionSelected,
+  ensureChecklistTaskContext,
+  missionMembers,
+  missionAssets,
+  missionAssignmentsRaw,
+  memberRecords,
+  buildTimestampTag,
+  upsertAssetRecord,
+  upsertAssignmentRecord
+});
 
-const ensureAssetForMission = async (): Promise<string> => {
-  let missionAsset = missionAssets.value[0];
-  if (!missionAsset) {
-    await deployAssetAction();
-    missionAsset = missionAssets.value[0];
-  }
-  if (!missionAsset) {
-    throw new Error("No mission asset is available");
-  }
-  return missionAsset.uid;
-};
+const { toggleZone, createZoneAction, commitZonesAction } = useMissionZones({
+  selectedMissionUid,
+  ensureMissionSelected,
+  zoneRecords,
+  zoneDraftByMission,
+  selectedZoneIds,
+  committedZoneIdsByMission,
+  upsertZoneRecord,
+  updateMissionZoneIds,
+  pushToast: (message, tone) => toastStore.push(message, tone)
+});
 
 const resetMissionDraft = (mode: "create" | "edit", mission?: Mission) => {
   if (mode === "edit" && mission) {
@@ -4027,35 +3044,21 @@ const syncMissionReferenceLinks = async (missionUid: string) => {
   const linkedTeamUids = teams.value.filter((entry) => entry.mission_uids.includes(missionUid)).map((entry) => entry.uid);
   const teamLinkOperations: Promise<unknown>[] = [];
 
-  if (selectedTeamUid) {
-    if (!linkedTeamUids.includes(selectedTeamUid)) {
-      teamLinkOperations.push(
-        put(`${endpoints.r3aktTeams}/${encodeURIComponent(selectedTeamUid)}/missions/${encodeURIComponent(missionUid)}`)
-      );
-    }
+  if (selectedTeamUid && !linkedTeamUids.includes(selectedTeamUid)) {
+    teamLinkOperations.push(linkTeamToMission(selectedTeamUid, missionUid));
   }
 
   linkedTeamUids
     .filter((uid) => uid !== selectedTeamUid)
     .forEach((uid) => {
-      teamLinkOperations.push(
-        deleteRequest(`${endpoints.r3aktTeams}/${encodeURIComponent(uid)}/missions/${encodeURIComponent(missionUid)}`)
-      );
+      teamLinkOperations.push(unlinkTeamFromMission(uid, missionUid));
     });
 
-  const committedZones = new Set(committedZoneIdsByMission.value.get(missionUid) ?? []);
-  const selectedZones = new Set(missionDraftZoneUids.value);
-  const missionZonesBase = `${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}/zones`;
-  const zoneOperations: Promise<unknown>[] = [
-    ...[...selectedZones]
-      .filter((zoneUid) => !committedZones.has(zoneUid))
-      .map((zoneUid) => put(`${missionZonesBase}/${encodeURIComponent(zoneUid)}`)),
-    ...[...committedZones]
-      .filter((zoneUid) => !selectedZones.has(zoneUid))
-      .map((zoneUid) => deleteRequest(`${missionZonesBase}/${encodeURIComponent(zoneUid)}`))
-  ];
-
-  await Promise.all([...teamLinkOperations, ...zoneOperations]);
+  const committedZones = committedZoneIdsByMission.value.get(missionUid) ?? [];
+  const [, zoneResult] = await Promise.all([
+    Promise.all(teamLinkOperations),
+    reconcileMissionZones(missionUid, committedZones, missionDraftZoneUids.value)
+  ]);
 
   if (selectedTeamUid) {
     updateTeamMissionLink(selectedTeamUid, missionUid, true);
@@ -4063,18 +3066,19 @@ const syncMissionReferenceLinks = async (missionUid: string) => {
   linkedTeamUids
     .filter((uid) => uid !== selectedTeamUid)
     .forEach((uid) => updateTeamMissionLink(uid, missionUid, false));
-  updateMissionZoneIds(missionUid, [...selectedZones]);
+  updateMissionZoneIds(missionUid, zoneResult.appliedZoneIds);
+  if (zoneResult.failures.length > 0) {
+    throw new Error(`Failed to update ${zoneResult.failures.length} zone link(s)`);
+  }
 };
 
 const createMissionAction = async () => {
   const payload = buildMissionDraftPayload();
-  const created = await post<MissionRaw>(endpoints.r3aktMissions, payload);
+  const created = await createMission(payload);
   const createdUid = String(created.uid ?? "").trim();
   upsertMissionRecord(created);
   if (createdUid) {
     await syncMissionReferenceLinks(createdUid);
-  }
-  if (createdUid) {
     selectedMissionUid.value = createdUid;
   }
 };
@@ -4082,23 +3086,14 @@ const createMissionAction = async () => {
 const updateMissionAction = async () => {
   const missionUid = ensureMissionSelected();
   const payload = buildMissionDraftPayload();
-  const updated = await patchRequest<MissionRaw>(`${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}`, {
-    patch: payload
-  });
+  const updated = await updateMission(missionUid, payload);
   upsertMissionRecord(updated);
   await syncMissionReferenceLinks(missionUid);
 };
 
 const broadcastMissionAction = async () => {
   const missionUid = ensureMissionSelected();
-  const change = await post<MissionChangeRaw>(endpoints.r3aktMissionChanges, {
-    mission_uid: missionUid,
-    name: "Mission broadcast",
-    change_type: "ADD_CONTENT",
-    notes: "Broadcast emitted from mission workspace",
-    team_member_rns_identity: DEFAULT_SOURCE_IDENTITY,
-    timestamp: new Date().toISOString()
-  });
+  const change = await broadcastMissionChange(missionUid, DEFAULT_SOURCE_IDENTITY);
   upsertMissionChangeRecord(change);
 };
 
@@ -4132,55 +3127,6 @@ const createChecklistAction = async () => {
   }
 };
 
-const toSortedChecklistColumns = (columns: ChecklistColumnRaw[]): ChecklistColumnRaw[] => {
-  return [...columns].sort((left, right) => {
-    const leftOrder = Number(left.display_order ?? 0);
-    const rightOrder = Number(right.display_order ?? 0);
-    return leftOrder - rightOrder;
-  });
-};
-
-const toChecklistColumnPayload = (columns: ChecklistColumnRaw[]) => {
-  return toSortedChecklistColumns(columns).map((column, index) => ({
-    column_name: String(column.column_name ?? `Column ${index + 1}`),
-    display_order: index + 1,
-    column_type: String(column.column_type ?? "SHORT_STRING"),
-    column_editable: Boolean(column.column_editable ?? true),
-    is_removable: Boolean(column.is_removable ?? true),
-    system_key: column.system_key ?? undefined,
-    background_color: column.background_color ?? undefined,
-    text_color: column.text_color ?? undefined
-  }));
-};
-
-const findDueColumnUid = (columns: ChecklistColumnRaw[]): string => {
-  return (
-    toSortedChecklistColumns(columns)
-      .find((column) => String(column.system_key ?? "").trim().toUpperCase() === "DUE_RELATIVE_DTG")
-      ?.column_uid?.trim() || ""
-  );
-};
-
-const parseDueRelativeMinutes = (task: ChecklistTaskRaw, sourceDueColumnUid: string): number | undefined => {
-  if (task.due_relative_minutes !== null && task.due_relative_minutes !== undefined) {
-    const dueRelative = Number(task.due_relative_minutes);
-    if (!Number.isNaN(dueRelative) && Number.isFinite(dueRelative)) {
-      return Math.trunc(dueRelative);
-    }
-  }
-  if (!sourceDueColumnUid) {
-    return undefined;
-  }
-  const dueCell = toArray<ChecklistCellRaw>(task.cells).find(
-    (cell) => String(cell.column_uid ?? "").trim() === sourceDueColumnUid
-  );
-  const parsed = Number(String(dueCell?.value ?? "").trim());
-  if (Number.isNaN(parsed) || !Number.isFinite(parsed)) {
-    return undefined;
-  }
-  return Math.trunc(parsed);
-};
-
 const createChecklistFromUploadedCsvAction = async (
   checklistName: string,
   missionUid?: string
@@ -4188,11 +3134,11 @@ const createChecklistFromUploadedCsvAction = async (
   if (!csvImportBase64.value || !csvImportHeaders.value.length || !csvImportRows.value.length) {
     throw new Error("Upload a CSV file before importing");
   }
-  const imported = await post<ChecklistRaw>(endpoints.checklistsImportCsv, {
-    csv_filename: csvImportFilename.value || `${checklistName}.csv`,
-    csv_base64: csvImportBase64.value,
-    source_identity: DEFAULT_SOURCE_IDENTITY,
-    mission_uid: missionUid
+  const imported = await importChecklistCsv({
+    csvFilename: csvImportFilename.value || `${checklistName}.csv`,
+    csvBase64: csvImportBase64.value,
+    sourceIdentity: DEFAULT_SOURCE_IDENTITY,
+    missionUid
   });
 
   const createdChecklistUid = String(imported.uid ?? "").trim();
@@ -4393,17 +3339,13 @@ const importChecklistAction = async () => {
 
 const joinChecklistAction = async () => {
   const checklist = ensureChecklistSelected();
-  const updated = await post<ChecklistRaw>(`${endpoints.checklists}/${checklist.uid}/join`, {
-    source_identity: DEFAULT_SOURCE_IDENTITY
-  });
+  const updated = await joinChecklist(String(checklist.uid ?? "").trim(), DEFAULT_SOURCE_IDENTITY);
   selectChecklistRecord(updated);
 };
 
 const uploadChecklistAction = async () => {
   const checklist = ensureChecklistSelected();
-  const updated = await post<ChecklistRaw>(`${endpoints.checklists}/${checklist.uid}/upload`, {
-    source_identity: DEFAULT_SOURCE_IDENTITY
-  });
+  const updated = await uploadChecklist(String(checklist.uid ?? "").trim(), DEFAULT_SOURCE_IDENTITY);
   selectChecklistRecord(updated);
 };
 
@@ -4414,15 +3356,11 @@ const publishChecklistAction = async () => {
     String(checklist.mode ?? "").toUpperCase() === "OFFLINE" &&
     String(checklist.sync_state ?? "").toUpperCase() !== "SYNCED"
   ) {
-    const uploaded = await post<ChecklistRaw>(`${endpoints.checklists}/${checklistUid}/upload`, {
-      source_identity: DEFAULT_SOURCE_IDENTITY
-    });
+    const uploaded = await uploadChecklist(checklistUid, DEFAULT_SOURCE_IDENTITY);
     selectChecklistRecord(uploaded);
   }
   const missionFeedUid = selectedMissionUid.value || "mission-feed";
-  await post(`${endpoints.checklists}/${checklistUid}/feeds/${encodeURIComponent(missionFeedUid)}`, {
-    source_identity: DEFAULT_SOURCE_IDENTITY
-  });
+  await publishChecklistToFeed(checklistUid, missionFeedUid, DEFAULT_SOURCE_IDENTITY);
 };
 
 const setChecklistTaskStatusAction = async () => {
@@ -4443,159 +3381,6 @@ const setChecklistTaskStatusAction = async () => {
     changed_by_team_member_rns_identity: DEFAULT_SOURCE_IDENTITY
   });
   selectChecklistRecord(updated);
-};
-
-const createZoneAction = async () => {
-  const baseOffset = zoneRecords.value.length * 0.02;
-  const lat = 34.0 + baseOffset;
-  const lon = -118.0 + baseOffset;
-  const name = `Mission Zone ${zoneRecords.value.length + 1}`;
-  const points = [
-      { lat, lon },
-      { lat: lat + 0.01, lon },
-      { lat: lat + 0.01, lon: lon + 0.01 },
-      { lat, lon: lon + 0.01 }
-    ];
-  const created = await post<ZoneRaw>(endpoints.zones, {
-    name,
-    points
-  });
-
-  const missionUid = selectedMissionUid.value;
-  const zoneUid = String(created.zone_id ?? "").trim();
-  if (zoneUid) {
-    upsertZoneRecord({
-      ...created,
-      zone_id: zoneUid,
-      name: String(created.name ?? name),
-      points: created.points ?? points
-    });
-  }
-  if (missionUid && zoneUid) {
-    const next = new Set(selectedZoneIds.value);
-    next.add(zoneUid);
-    zoneDraftByMission.value = {
-      ...zoneDraftByMission.value,
-      [missionUid]: [...next]
-    };
-  }
-};
-
-const commitZonesAction = async () => {
-  const missionUid = ensureMissionSelected();
-  const selected = new Set(selectedZoneIds.value);
-  const committed = new Set(committedZoneIdsByMission.value.get(missionUid) ?? []);
-  const missionZonesBase = `${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}/zones`;
-  const toLink = [...selected].filter((zoneId) => !committed.has(zoneId));
-  const toUnlink = [...committed].filter((zoneId) => !selected.has(zoneId));
-
-  await Promise.all([
-    ...toLink.map((zoneId) => put(`${missionZonesBase}/${encodeURIComponent(zoneId)}`)),
-    ...toUnlink.map((zoneId) => deleteRequest(`${missionZonesBase}/${encodeURIComponent(zoneId)}`))
-  ]);
-
-  const nextDraft = { ...zoneDraftByMission.value };
-  delete nextDraft[missionUid];
-  zoneDraftByMission.value = nextDraft;
-  updateMissionZoneIds(missionUid, [...selected]);
-};
-
-const assignTaskAction = async () => {
-  const missionUid = ensureMissionSelected();
-  const { taskUid } = await ensureChecklistTaskContext();
-  const member = await ensureMemberIdentityForMission();
-  const assetUid = await ensureAssetForMission();
-  const existing = missionAssignmentsRaw.value.find((entry) => String(entry.task_uid ?? "").trim() === taskUid);
-  const payload: {
-    mission_uid: string;
-    task_uid: string;
-    team_member_rns_identity: string;
-    assets: string[];
-    status: string;
-    assignment_uid?: string;
-  } = {
-    mission_uid: missionUid,
-    task_uid: taskUid,
-    team_member_rns_identity: member.identity,
-    assets: [assetUid],
-    status: "PENDING"
-  };
-  if (existing?.assignment_uid) {
-    payload.assignment_uid = String(existing.assignment_uid);
-  }
-  const assignment = await post<AssignmentRaw>(endpoints.r3aktAssignments, payload);
-  upsertAssignmentRecord(assignment);
-};
-
-const reassignTaskAction = async () => {
-  if (missionMembers.value.length < 2) {
-    throw new Error("At least two mission members are required. Use Add Member to assign another member.");
-  }
-  const assignment = missionAssignmentsRaw.value[0];
-  if (!assignment) {
-    await assignTaskAction();
-    return;
-  }
-  const identities = missionMembers.value
-    .map((member) => {
-      const raw = memberRecords.value.find((entry) => String(entry.uid ?? "").trim() === member.uid);
-      return raw ? resolveTeamMemberIdentity(raw) : "";
-    })
-    .filter((entry) => entry.length > 0);
-  if (identities.length === 0) {
-    throw new Error("No mission member identity available for reassignment");
-  }
-  const current = String(assignment.team_member_rns_identity ?? "").trim();
-  const targetIdentity = identities.find((identity) => identity !== current) ?? identities[0];
-  const payload: {
-    assignment_uid?: string;
-    mission_uid: string;
-    task_uid: string;
-    team_member_rns_identity: string;
-    assets: string[];
-    status: string;
-  } = {
-    mission_uid: String(assignment.mission_uid ?? ensureMissionSelected()),
-    task_uid: String(assignment.task_uid ?? ""),
-    team_member_rns_identity: targetIdentity,
-    assets: toStringList(assignment.assets),
-    status: String(assignment.status ?? "PENDING")
-  };
-  if (!payload.task_uid) {
-    throw new Error("Assignment has no task UID");
-  }
-  if (assignment.assignment_uid) {
-    payload.assignment_uid = String(assignment.assignment_uid);
-  }
-  const updated = await post<AssignmentRaw>(endpoints.r3aktAssignments, payload);
-  upsertAssignmentRecord(updated);
-};
-
-const revokeAssignmentAction = async () => {
-  let assignment = missionAssignmentsRaw.value[0];
-  if (!assignment) {
-    await assignTaskAction();
-    assignment = missionAssignmentsRaw.value[0];
-  }
-  if (!assignment) {
-    throw new Error("No assignment is available to revoke");
-  }
-  const missionUid = String(assignment.mission_uid ?? ensureMissionSelected()).trim();
-  const taskUid = String(assignment.task_uid ?? "").trim();
-  const memberIdentity = String(assignment.team_member_rns_identity ?? "").trim();
-  if (!missionUid || !taskUid || !memberIdentity) {
-    throw new Error("Assignment payload is incomplete");
-  }
-  const updated = await post<AssignmentRaw>(endpoints.r3aktAssignments, {
-    assignment_uid: String(assignment.assignment_uid ?? ""),
-    mission_uid: missionUid,
-    task_uid: taskUid,
-    team_member_rns_identity: memberIdentity,
-    assets: [],
-    status: "REVOKED",
-    notes: "Revoked from Mission workspace"
-  });
-  upsertAssignmentRecord(updated);
 };
 
 const editChecklistCellAction = async () => {
@@ -4627,7 +3412,7 @@ const editChecklistCellAction = async () => {
 };
 
 const validateChecklistAction = async () => {
-  const payload = await get<{ templates?: TemplateRaw[] }>(endpoints.checklistTemplates);
+  const payload = await fetchChecklistTemplates();
   const templates = toArray<TemplateRaw>(payload.templates);
   if (!templates.length) {
     throw new Error("No checklist templates found");
@@ -4645,9 +3430,7 @@ const exportAuditAction = async () => {
 
 const snapshotAction = async () => {
   const missionUid = ensureMissionSelected();
-  const snapshots = await get<
-    Array<{ aggregate_uid?: string; aggregate_type?: string; state?: unknown; created_at?: string }>
-  >(endpoints.r3aktSnapshots);
+  const snapshots = await fetchMissionSnapshots();
   const filtered = snapshots.filter((entry) => String(entry.aggregate_uid ?? "") === missionUid);
   downloadJson(`mission-snapshots-${missionUid}.json`, filtered);
 };
@@ -4879,24 +3662,6 @@ const previewAction = async (action: string) => {
   }
 
   toastStore.push(`${currentScreen.value.title}: ${action} not wired yet`, "info");
-};
-
-const toggleZone = (zoneUid: string) => {
-  const missionUid = selectedMissionUid.value;
-  if (!missionUid) {
-    toastStore.push("Select a mission before assigning zones", "warning");
-    return;
-  }
-  const next = new Set(selectedZoneIds.value);
-  if (next.has(zoneUid)) {
-    next.delete(zoneUid);
-  } else {
-    next.add(zoneUid);
-  }
-  zoneDraftByMission.value = {
-    ...zoneDraftByMission.value,
-    [missionUid]: [...next]
-  };
 };
 
 watch(

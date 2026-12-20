@@ -98,3 +98,7 @@ export const getMissionStatusLabel = (value?: string | null): string => {
 export const getMissionStatusTone = (value?: string | null): MissionStatusTone => {
   return MISSION_STATUS_TONE_MAP[toMissionStatusEnum(value)];
 };
+
+export const getMissionStatusChipClass = (value?: string | null): string => {
+  return `mission-status-chip--${getMissionStatusTone(value)}`;
+};

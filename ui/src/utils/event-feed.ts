@@ -1,4 +1,5 @@
 import type { ClientEntry, EventEntry, IdentityEntry, RemPeerEntry, TeamMemberRecord } from "../types/api";
+import { toStringList } from "./records";
 
 const IDENTITY_METADATA_KEYS = new Set([
   "announced_identity_hash",
@@ -28,13 +29,6 @@ const IDENTITY_METADATA_KEYS = new Set([
 const normalizeLookupKey = (value: unknown): string => String(value ?? "").trim().toLowerCase();
 
 const toText = (value: unknown): string => String(value ?? "").trim();
-
-const toStringList = (value: unknown): string[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value.map(toText).filter((entry) => entry.length > 0);
-};
 
 type EventCallsignSources = {
   teamMembers?: TeamMemberRecord[];

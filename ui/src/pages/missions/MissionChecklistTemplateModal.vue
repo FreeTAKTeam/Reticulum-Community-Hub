@@ -52,11 +52,8 @@
 import BaseButton from "../../components/BaseButton.vue";
 import BaseModal from "../../components/BaseModal.vue";
 import BaseSelect from "../../components/BaseSelect.vue";
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
+import type { SelectOption } from "../../types/ui";
+import { readInputValue } from "../../utils/dom";
 
 interface TemplateOption {
   uid: string;
@@ -83,11 +80,6 @@ const emit = defineEmits<{
   (event: "update:create-offline-draft", value: boolean): void;
   (event: "submit"): void;
 }>();
-
-const readInputValue = (event: Event): string => {
-  const target = event.target as HTMLInputElement | null;
-  return String(target?.value ?? "");
-};
 
 const readInputChecked = (event: Event): boolean => {
   const target = event.target as HTMLInputElement | null;

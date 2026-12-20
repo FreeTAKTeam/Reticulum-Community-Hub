@@ -184,43 +184,7 @@ import BaseSelect from "../../../components/BaseSelect.vue";
 import { useToastStore } from "../../../stores/toasts";
 import { formatNumber, formatTimestamp } from "../../../utils/format";
 import { resolveTeamMemberPrimaryLabel } from "../../../utils/team-members";
-
-interface MissionRaw {
-  uid?: string;
-  mission_name?: string | null;
-}
-
-interface TeamRaw {
-  uid?: string;
-  mission_uid?: string | null;
-  team_name?: string | null;
-}
-
-interface TeamMemberRaw {
-  uid?: string;
-  team_uid?: string | null;
-  display_name?: string | null;
-  callsign?: string | null;
-  rns_identity?: string | null;
-}
-
-interface AssetRaw {
-  asset_uid?: string;
-  team_member_uid?: string | null;
-  name?: string | null;
-  asset_type?: string | null;
-  serial_number?: string | null;
-  status?: string | null;
-  location?: string | null;
-  notes?: string | null;
-  created_at?: string | null;
-  updated_at?: string | null;
-}
-
-interface AssignmentRaw {
-  mission_uid?: string | null;
-  assets?: unknown;
-}
+import type { AssetRaw, AssignmentRaw, MissionRaw, TeamMemberRaw, TeamRaw } from "../../../types/missions/raw";
 
 interface AssetView {
   uid: string;

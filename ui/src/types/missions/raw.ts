@@ -1,11 +1,36 @@
 export type ChecklistTemplateSourceType = "template" | "csv_import";
 
+export type ChecklistTemplateEditorMode = "create" | "edit" | "csv_readonly";
+
 export type ChecklistTemplateColumnType =
   | "SHORT_STRING"
   | "LONG_STRING"
   | "INTEGER"
   | "ACTUAL_TIME"
   | "RELATIVE_TIME";
+
+export interface ChecklistTemplateOption {
+  uid: string;
+  name: string;
+  columns: number;
+  source_type: ChecklistTemplateSourceType;
+  task_rows: number;
+  description: string;
+  created_at: string;
+  owner: string;
+}
+
+export interface ChecklistTemplateDraftColumn {
+  column_uid: string;
+  column_name: string;
+  display_order: number;
+  column_type: ChecklistTemplateColumnType;
+  column_editable: boolean;
+  is_removable: boolean;
+  system_key: string | null;
+  background_color: string | null;
+  text_color: string | null;
+}
 
 export interface MissionRaw {
   uid?: string;
@@ -165,11 +190,15 @@ export interface LogEntryRaw {
   longitude?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
+  mecp?: unknown;
 }
 
 export interface ZoneRaw {
   zone_id?: string;
   name?: string;
+  points?: Array<{ lat?: number | null; lon?: number | null }>;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export interface TemplateRaw {

@@ -474,6 +474,7 @@
 
 <script setup lang="ts">
 import BaseButton from "../../components/BaseButton.vue";
+import { readInputValue } from "../../utils/dom";
 
 interface ChecklistCard {
   uid: string;
@@ -611,11 +612,6 @@ const emit = defineEmits<{
   (event: "update:checklist-template-draft-name", value: string): void;
   (event: "update:checklist-template-draft-description", value: string): void;
 }>();
-
-const readInputValue = (event: Event): string => {
-  const target = event.target as HTMLInputElement | HTMLTextAreaElement | null;
-  return String(target?.value ?? "");
-};
 
 const updateChecklistSearchQuery = (event: Event): void => {
   emit("update:checklist-search-query", readInputValue(event));

@@ -290,7 +290,6 @@ import BaseModal from "../components/BaseModal.vue";
 import BaseSelect from "../components/BaseSelect.vue";
 import BasePagination from "../components/BasePagination.vue";
 import LoadingSkeleton from "../components/LoadingSkeleton.vue";
-import type { ApiError } from "../api/client";
 import type { FileEntry } from "../api/types";
 import type { Subscriber } from "../api/types";
 import type { Topic } from "../api/types";
@@ -300,6 +299,7 @@ import { useTopicsStore } from "../stores/topics";
 import { useToastStore } from "../stores/toasts";
 import { useUsersStore } from "../stores/users";
 import { useIdentityEnrichment } from "../composables/useIdentityEnrichment";
+import { useApiErrorToast } from "../composables/useApiErrorToast";
 import { useIdentityDirectoryStore } from "../stores/identity-directory";
 import { resolveIdentityLabel } from "../utils/identity";
 
@@ -885,18 +885,7 @@ const removeSubscriber = async (id?: string) => {
   }
 };
 
-const handleApiError = (error: unknown, fallback: string) => {
-  const apiError = error as ApiError;
-  if (apiError?.status === 401) {
-    toastStore.push("Authentication required. Check your credentials.", "warning");
-    return;
-  }
-  if (apiError?.status === 403) {
-    toastStore.push("Forbidden. Your account lacks permission for this action.", "warning");
-    return;
-  }
-  toastStore.push(fallback, "danger");
-};
+const { handleApiError } = useApiErrorToast();
 
 onMounted(() => {
   refreshTopicsView();

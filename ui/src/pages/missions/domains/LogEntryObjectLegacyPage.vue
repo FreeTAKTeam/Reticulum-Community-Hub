@@ -186,22 +186,8 @@ import { useToastStore } from "../../../stores/toasts";
 import { formatNumber, formatTimestamp } from "../../../utils/format";
 import { encodeMecpLogContent } from "../../../utils/mecp-compose";
 import { normalizeMecpDisplay, type MecpDisplay } from "../../../utils/mecp-display";
-
-interface MissionRaw {
-  uid?: string;
-  mission_name?: string | null;
-}
-
-interface LogEntryRaw {
-  entry_uid?: string;
-  mission_uid?: string | null;
-  callsign?: string | null;
-  content?: string | null;
-  server_time?: string | null;
-  client_time?: string | null;
-  keywords?: unknown;
-  mecp?: unknown;
-}
+import type { LogEntryRaw, MissionRaw } from "../../../types/missions/raw";
+import type { SelectOption } from "../../../types/ui";
 
 interface LogEntryView {
   entry_uid: string;
@@ -215,11 +201,6 @@ interface LogEntryView {
 }
 
 type LogQuickFilter = "all" | "mecp" | "urgent" | "safety";
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
 
 const mecpSeverityOptions: SelectOption[] = [
   { value: "0", label: "Mayday - Critical" },

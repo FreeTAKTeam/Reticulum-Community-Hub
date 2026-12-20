@@ -3,13 +3,7 @@ import { watch } from "vue";
 import { useRoute } from "vue-router";
 import { useRouter } from "vue-router";
 import { useMissionWorkspaceStore } from "../../stores/missionWorkspace";
-
-const queryText = (value: unknown): string => {
-  if (Array.isArray(value)) {
-    return String(value[0] ?? "").trim();
-  }
-  return String(value ?? "").trim();
-};
+import { queryText } from "../../utils/route-query";
 
 export const useMissionScope = () => {
   const route = useRoute();

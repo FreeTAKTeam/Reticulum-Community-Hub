@@ -24,11 +24,7 @@
 import BaseButton from "../../components/BaseButton.vue";
 import BaseModal from "../../components/BaseModal.vue";
 import BaseSelect from "../../components/BaseSelect.vue";
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
+import type { SelectOption } from "../../types/ui";
 
 defineProps<{
   open: boolean;

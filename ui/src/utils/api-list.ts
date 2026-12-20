@@ -1,12 +1,11 @@
+import { isRecord } from "./records";
+
 type WrappedList<T> = {
   value?: T[];
   Value?: T[];
   items?: T[];
   Items?: T[];
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 export const unwrapApiList = <T>(payload: unknown): T[] => {
   if (Array.isArray(payload)) {
