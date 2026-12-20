@@ -188,6 +188,51 @@ impl ReadSet<'_> {
                 }
             }
         }
+        if kind == "mission.registry.rights.batch.apply" {
+            if let Some(access_changes) = a.get("mission_access_changes").and_then(Value::as_array)
+            {
+                for entry in access_changes {
+                    if let Some(mission_uid) = text(entry, &["mission_uid"]) {
+                        select!(
+                            r,
+                            missions,
+                            "rch_missions",
+                            "uid",
+                            Some(mission_uid.as_str())
+                        );
+                        select!(
+                            r,
+                            mission_access_assignments,
+                            "rch_mission_access_assignments",
+                            "mission_uid",
+                            Some(mission_uid.as_str())
+                        );
+                    }
+                    if let Some(subject_id) = text(entry, &["subject_id"]) {
+                        select!(
+                            r,
+                            team_members,
+                            "rch_team_members",
+                            "uid",
+                            Some(subject_id.as_str())
+                        );
+                    }
+                }
+            }
+            if let Some(grant_changes) = a.get("grant_changes").and_then(Value::as_array) {
+                for entry in grant_changes {
+                    if let Some(subject_id) = text(entry, &["subject_id"]) {
+                        select!(
+                            r,
+                            subject_operation_rights,
+                            "rch_subject_operation_rights",
+                            "subject_id",
+                            Some(subject_id.as_str())
+                        );
+                    }
+                }
+            }
+        }
         if kind.starts_with("rem.registry.") {
             // The write reservation still contains the original modes. Exclude modes
             // already changed to inactive by earlier commands in this same unit.

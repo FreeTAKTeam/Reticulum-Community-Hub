@@ -4796,6 +4796,7 @@ impl RchCore {
                 self.apply_registry_skill_command(command)
             }
             "mission.registry.assignment.upsert"
+            | "mission.registry.assignment.assign_with_asset"
             | "mission.registry.assignment.list"
             | "mission.registry.assignment.asset.set"
             | "mission.registry.assignment.asset.link"
@@ -4805,9 +4806,8 @@ impl RchCore {
             "mission.registry.rights.subjects.list"
             | "mission.registry.rights.mission_access.assign"
             | "mission.registry.rights.mission_access.list"
-            | "mission.registry.rights.mission_access.revoke" => {
-                self.apply_registry_rights_command(command)
-            }
+            | "mission.registry.rights.mission_access.revoke"
+            | "mission.registry.rights.batch.apply" => self.apply_registry_rights_command(command),
             "checklist.template.list"
             | "checklist.template.get"
             | "checklist.template.create"
@@ -5727,6 +5727,14 @@ impl RchCore {
                     self.assignment_value(&assignment),
                 )))
             }
+            "mission.registry.assignment.assign_with_asset" => {
+                let payload = self.assign_task_with_asset(command)?;
+                Ok(Some(Self::event(
+                    "mission.registry.assignment.upserted",
+                    command,
+                    payload,
+                )))
+            }
             "mission.registry.assignment.list" => Ok(Some(Self::event(
                 "mission.registry.assignment.listed",
                 command,
@@ -5921,6 +5929,14 @@ impl RchCore {
                         "subject_id": subject_id,
                         "deleted": deleted,
                     }),
+                )))
+            }
+            "mission.registry.rights.batch.apply" => {
+                let payload = self.apply_rights_batch(&command.args)?;
+                Ok(Some(Self::event(
+                    "mission.registry.rights.batch.applied",
+                    command,
+                    payload,
                 )))
             }
             other => Err(RchCoreError::UnsupportedCommand(other.to_string())),
@@ -6647,41 +6663,6 @@ impl RchCore {
             .get_mut(&mission_uid)
             .ok_or(RchCoreError::MissionNotFound)?;
         mission.parent_uid = parent_uid;
-        mission.updated_ts_ms = utc_now_ms();
-        Ok(mission.clone())
-    }
-
-    fn link_mission_zone(
-        &mut self,
-        mission_uid: &str,
-        zone_id: &str,
-    ) -> Result<MissionRecord, RchCoreError> {
-        let mission = self
-            .missions
-            .get_mut(mission_uid)
-            .ok_or(RchCoreError::MissionNotFound)?;
-        if !self.zones.contains_key(zone_id) {
-            return Err(RchCoreError::InvalidPayload(format!(
-                "Zone '{zone_id}' not found"
-            )));
-        }
-        self.mission_zone_links
-            .insert((mission_uid.to_string(), zone_id.to_string()));
-        mission.updated_ts_ms = utc_now_ms();
-        Ok(mission.clone())
-    }
-
-    fn unlink_mission_zone(
-        &mut self,
-        mission_uid: &str,
-        zone_id: &str,
-    ) -> Result<MissionRecord, RchCoreError> {
-        let mission = self
-            .missions
-            .get_mut(mission_uid)
-            .ok_or(RchCoreError::MissionNotFound)?;
-        self.mission_zone_links
-            .remove(&(mission_uid.to_string(), zone_id.to_string()));
         mission.updated_ts_ms = utc_now_ms();
         Ok(mission.clone())
     }
@@ -10096,6 +10077,7 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "mission.registry.task_skill_requirement.upsert"
             | "mission.registry.task_skill_requirement.list"
             | "mission.registry.assignment.upsert"
+            | "mission.registry.assignment.assign_with_asset"
             | "mission.registry.assignment.list"
             | "mission.registry.assignment.asset.set"
             | "mission.registry.assignment.asset.link"
@@ -10104,6 +10086,7 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "mission.registry.rights.mission_access.assign"
             | "mission.registry.rights.mission_access.list"
             | "mission.registry.rights.mission_access.revoke"
+            | "mission.registry.rights.batch.apply"
             | "ListTopic"
             | "topic.list"
             | "CreateTopic"
@@ -10217,7 +10200,8 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         | "mission.registry.team_member.client.unlink"
         | "mission.registry.team_member.clients.replace"
         | "mission.registry.rights.mission_access.assign"
-        | "mission.registry.rights.mission_access.revoke" => Some("mission.registry.team.write"),
+        | "mission.registry.rights.mission_access.revoke"
+        | "mission.registry.rights.batch.apply" => Some("mission.registry.team.write"),
         "mission.registry.team.get"
         | "mission.registry.team.list"
         | "mission.registry.team_member.get"
@@ -10235,6 +10219,7 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         | "mission.registry.team_member_skill.list"
         | "mission.registry.task_skill_requirement.list" => Some("mission.registry.skill.read"),
         "mission.registry.assignment.upsert"
+        | "mission.registry.assignment.assign_with_asset"
         | "mission.registry.assignment.asset.set"
         | "mission.registry.assignment.asset.link"
         | "mission.registry.assignment.asset.unlink" => Some("mission.registry.assignment.write"),

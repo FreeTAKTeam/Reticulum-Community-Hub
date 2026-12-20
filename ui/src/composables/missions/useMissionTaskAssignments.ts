@@ -1,5 +1,5 @@
 import type { ComputedRef, Ref } from "vue";
-import { deployMissionAsset, upsertMissionAssignment } from "../../api/missions";
+import { assignMissionTaskWithAsset, deployMissionAsset, upsertMissionAssignment } from "../../api/missions";
 import type { AssetRaw, AssignmentRaw, TeamMemberRaw } from "../../types/missions/raw";
 import { resolveTeamMemberIdentity } from "../../utils/mission-formatting";
 import { toStringList } from "../../utils/records";
@@ -56,42 +56,25 @@ export const useMissionTaskAssignments = (options: UseMissionTaskAssignmentsOpti
     upsertAssetRecord(created);
   };
 
-  const ensureAssetForMission = async (): Promise<string> => {
-    let missionAsset = missionAssets.value[0];
-    if (!missionAsset) {
-      await deployAssetAction();
-      missionAsset = missionAssets.value[0];
-    }
-    if (!missionAsset) {
-      throw new Error("No mission asset is available");
-    }
-    return missionAsset.uid;
-  };
-
   const assignTaskAction = async () => {
     const missionUid = ensureMissionSelected();
     const { taskUid } = await ensureChecklistTaskContext();
     const member = await ensureMemberIdentityForMission();
-    const assetUid = await ensureAssetForMission();
+    const existingAssetUid = missionAssets.value[0]?.uid;
     const existing = missionAssignmentsRaw.value.find((entry) => String(entry.task_uid ?? "").trim() === taskUid);
-    const payload: {
-      mission_uid: string;
-      task_uid: string;
-      team_member_rns_identity: string;
-      assets: string[];
-      status: string;
-      assignment_uid?: string;
-    } = {
+    const { asset, assignment } = await assignMissionTaskWithAsset({
+      assignment_uid: existing?.assignment_uid ? String(existing.assignment_uid) : undefined,
       mission_uid: missionUid,
       task_uid: taskUid,
+      team_member_uid: member.uid,
       team_member_rns_identity: member.identity,
-      assets: [assetUid],
+      asset_uid: existingAssetUid,
+      default_asset_name: `ASSET-${buildTimestampTag().slice(-6)}`,
       status: "PENDING"
-    };
-    if (existing?.assignment_uid) {
-      payload.assignment_uid = String(existing.assignment_uid);
+    });
+    if (asset) {
+      upsertAssetRecord(asset);
     }
-    const assignment = await upsertMissionAssignment(payload);
     upsertAssignmentRecord(assignment);
   };
 

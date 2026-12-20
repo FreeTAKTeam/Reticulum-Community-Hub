@@ -7,9 +7,8 @@ import type { Ref } from "vue";
 
 import type { ApiError } from "../api/client";
 import { get } from "../api/client";
-import { put } from "../api/client";
-import { request } from "../api/client";
 import { endpoints } from "../api/endpoints";
+import { applyRightsBatch, type MissionAccessBatchChange, type OperationGrantBatchChange } from "../api/rights";
 import type { MissionAccessAssignmentRecord } from "../api/types";
 import type { MissionRecord } from "../api/types";
 import type { OperationRightGrantRecord } from "../api/types";
@@ -475,6 +474,7 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
     saving.value = true;
     try {
       const missionUid = normalizeText(selectedMissionUid.value);
+      const missionAccessChanges: MissionAccessBatchChange[] = [];
       if (scopeMode.value === "mission" && missionUid) {
         for (const subjectId of subjectIds) {
           const baselineRole = baselineRoleBySubject.value[subjectId] ?? "";
@@ -483,26 +483,26 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
             continue;
           }
           if (nextRole) {
-            await put<MissionAccessAssignmentRecord>(endpoints.r3aktMissionAccess, {
+            missionAccessChanges.push({
+              action: "assign",
               mission_uid: missionUid,
               subject_type: TEAM_MEMBER_SUBJECT,
               subject_id: subjectId,
               role: nextRole,
               assigned_by: "ui"
             });
-            continue;
-          }
-          await request<void>(endpoints.r3aktMissionAccess, {
-            method: "DELETE",
-            body: {
+          } else {
+            missionAccessChanges.push({
+              action: "revoke",
               mission_uid: missionUid,
               subject_type: TEAM_MEMBER_SUBJECT,
               subject_id: subjectId
-            }
-          });
+            });
+          }
         }
       }
 
+      const grantChanges: OperationGrantBatchChange[] = [];
       for (const subjectId of subjectIds) {
         const nextRole = getRoleDraft(subjectId);
         for (const operation of operationList.value) {
@@ -527,24 +527,22 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
             continue;
           }
 
-          const payload = {
+          grantChanges.push({
+            action: desiredExplicit ? "grant" : "revoke",
             subject_type: TEAM_MEMBER_SUBJECT,
             subject_id: subjectId,
             operation,
             scope_type: scopeMode.value,
             scope_id: scopeMode.value === "mission" ? missionUid : null,
             granted_by: "ui"
-          };
-          if (desiredExplicit) {
-            await put<OperationRightGrantRecord>(endpoints.r3aktRightsGrants, payload);
-            continue;
-          }
-          await request<void>(endpoints.r3aktRightsGrants, {
-            method: "DELETE",
-            body: payload
           });
         }
       }
+
+      await applyRightsBatch({
+        mission_access_changes: missionAccessChanges,
+        grant_changes: grantChanges
+      });
 
       await loadScopeData();
       toastStore.push("Rights assignments updated.", "success");
