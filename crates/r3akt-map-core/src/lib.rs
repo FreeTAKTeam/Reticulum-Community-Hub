@@ -52,3 +52,4 @@ pub mod sensor_frame;
 pub mod sensor_marker;
 
 pub mod sensor_expiry;
+pub mod zone_geometry;

@@ -49,6 +49,40 @@ async fn atomic_replace_mission_zones_and_team_member_clients_http() {
     let zone_a = create_zone("Zone A").await;
     let zone_b = create_zone("Zone B").await;
 
+    // Verify GET /api/zones exposes authoritative Rust-computed area_m2 and centroid.
+    let zones_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/zones")
+                .header("X-API-Key", "secret")
+                .body(Body::empty())
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(zones_res.status(), StatusCode::OK);
+    let zones_bytes = zones_res
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let zones_json: serde_json::Value = serde_json::from_slice(&zones_bytes).expect("json");
+    let zone_a_entry = zones_json
+        .as_array()
+        .expect("zones array")
+        .iter()
+        .find(|entry| entry["zone_id"].as_str() == Some(zone_a.as_str()))
+        .expect("zone_a entry");
+    assert!(
+        zone_a_entry["area_m2"].as_f64().unwrap_or(0.0) > 1_000_000.0,
+        "expected positive area_m2 on zone: {zone_a_entry}"
+    );
+    assert!(zone_a_entry["centroid"]["lat"].as_f64().is_some());
+    assert!(zone_a_entry["centroid"]["lon"].as_f64().is_some());
+
     let mission_res = app
         .clone()
         .oneshot(
