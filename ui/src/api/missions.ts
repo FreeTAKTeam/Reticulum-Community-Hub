@@ -67,15 +67,26 @@ export const createZone = (payload: {
   points: Array<{ lat: number; lon: number }>;
 }): Promise<ZoneRaw> => post<ZoneRaw>(endpoints.zones, payload);
 
+export const replaceMissionZones = (missionUid: string, zoneIds: string[]): Promise<MissionRaw> =>
+  put<MissionRaw>(`${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}/zones`, {
+    zone_ids: zoneIds
+  });
+
 export const linkZoneToMission = (missionUid: string, zoneId: string): Promise<unknown> =>
   put(`${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}/zones/${encodeURIComponent(zoneId)}`);
 
 export const unlinkZoneFromMission = (missionUid: string, zoneId: string): Promise<unknown> =>
   deleteRequest(`${endpoints.r3aktMissions}/${encodeURIComponent(missionUid)}/zones/${encodeURIComponent(zoneId)}`);
 
+const isUnsupportedBatchEndpoint = (error: unknown): boolean => {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 405;
+};
+
 /**
- * Reconciles mission zone links against the server without assuming multi-write atomicity.
- * Returns the exact set of zone IDs that succeeded plus any individual operation failures.
+ * Reconciles mission zone links against the server.
+ * Prefers the atomic Rust `PUT /api/r3akt/missions/{mission_uid}/zones` endpoint and falls back to
+ * legacy per-item `Promise.allSettled` writes only when talking to a server that returns 404/405.
  */
 export const reconcileMissionZones = async (
   missionUid: string,
@@ -84,8 +95,28 @@ export const reconcileMissionZones = async (
 ): Promise<ZoneReconcileResult> => {
   const committed = new Set(committedZoneIds);
   const desired = new Set(desiredZoneIds);
-  const toLink = [...desired].filter((zoneId) => !committed.has(zoneId));
+  const desiredList = [...desired];
+  const toLink = desiredList.filter((zoneId) => !committed.has(zoneId));
   const toUnlink = [...committed].filter((zoneId) => !desired.has(zoneId));
+
+  if (toLink.length === 0 && toUnlink.length === 0) {
+    return { appliedZoneIds: [...committed], failures: [] };
+  }
+
+  try {
+    const updated = await replaceMissionZones(missionUid, desiredList);
+    const appliedZoneIds = Array.isArray(updated?.zones)
+      ? updated.zones.map((zoneId) => String(zoneId)).filter((zoneId) => zoneId.length > 0)
+      : desiredList;
+    return { appliedZoneIds, failures: [] };
+  } catch (error) {
+    if (!isUnsupportedBatchEndpoint(error)) {
+      return {
+        appliedZoneIds: [...committed],
+        failures: [{ zoneId: missionUid, operation: "link", error }]
+      };
+    }
+  }
 
   const ops: Array<{ zoneId: string; operation: "link" | "unlink"; promise: Promise<unknown> }> = [
     ...toLink.map((zoneId) => ({ zoneId, operation: "link" as const, promise: linkZoneToMission(missionUid, zoneId) })),

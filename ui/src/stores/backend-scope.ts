@@ -1,5 +1,5 @@
 import { toRaw, watch, type Ref } from "vue";
-import { useConnectionStore } from "../stores/connection";
+import { useConnectionStore } from "./connection";
 
 /** Backend records belong to one connection, including its credentials. */
 export const useBackendScope = (fields: Ref<unknown>[]) => {

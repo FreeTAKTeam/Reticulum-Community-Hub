@@ -1,7 +1,7 @@
 import { computed } from "vue";
 import { ref } from "vue";
 import { defineStore } from "pinia";
-import { useBackendScope } from "../composables/useBackendScope";
+import { useBackendScope } from "./backend-scope";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
 import type { Router } from "vue-router";
 import { get } from "../api/client";

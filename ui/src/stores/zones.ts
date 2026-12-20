@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { useBackendScope } from "../composables/useBackendScope";
+import { useBackendScope } from "./backend-scope";
 import { computed } from "vue";
 import { ref } from "vue";
 import { del } from "../api/client";

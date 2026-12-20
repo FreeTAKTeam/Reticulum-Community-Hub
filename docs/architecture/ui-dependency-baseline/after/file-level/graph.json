@@ -2,8 +2,8 @@
   "schema": "archgraph/graph/v1",
   "source": {
     "extractor": "ts-import-graph (typescript AST + @vue/compiler-sfc)",
-    "commit": "d5abe8b42b7f7d0d1753efa4899b2901c4fb2a08",
-    "dirty": false,
+    "commit": "dc5e45a22b9c6677cb5d77afd42d82df6b380730",
+    "dirty": true,
     "settings": {
       "granularity": "file",
       "sources": "ui/src",
@@ -14,11 +14,16 @@
       "parser-backed: imports inside comments and strings are ignored; require() and CSS @import are not read",
       "type-import = `import type`, `export type`, all-`type` named bindings, or `import(\"x\").T` type nodes",
       "*.test.*/*.spec.* files and --test-source directories give test-* edge kinds",
-      "0 intra-component imports not shown in the DSM; 5 asset imports (css, images) not modelled",
-      "404 third-party import statements to 11 packages not modelled: @maplibre/maplibre-gl-style-spec, @mdi/svg, @playwright/test, geojson, maplibre-gl, markdown-it, node:fs, pinia, vitest, vue, vue-router"
+      "0 intra-component imports not shown in the DSM; 7 asset imports (css, images) not modelled",
+      "425 third-party import statements to 11 packages not modelled: @maplibre/maplibre-gl-style-spec, @mdi/svg, @playwright/test, geojson, maplibre-gl, markdown-it, node:fs, pinia, vitest, vue, vue-router"
     ]
   },
   "components": [
+    {
+      "id": "ui/e2e/chat-retention.spec.ts",
+      "kind": "module",
+      "location": "ui/e2e/chat-retention.spec.ts"
+    },
     {
       "id": "ui/e2e/sensor-geometry.spec.ts",
       "kind": "module",
@@ -35,6 +40,16 @@
       "location": "ui/src/api/authorization-setting.ts"
     },
     {
+      "id": "ui/src/api/chat.spec.ts",
+      "kind": "module",
+      "location": "ui/src/api/chat.spec.ts"
+    },
+    {
+      "id": "ui/src/api/chat.ts",
+      "kind": "module",
+      "location": "ui/src/api/chat.ts"
+    },
+    {
       "id": "ui/src/api/checklist-create.spec.ts",
       "kind": "module",
       "location": "ui/src/api/checklist-create.spec.ts"
@@ -43,6 +58,11 @@
       "id": "ui/src/api/checklist-create.ts",
       "kind": "module",
       "location": "ui/src/api/checklist-create.ts"
+    },
+    {
+      "id": "ui/src/api/checklists.ts",
+      "kind": "module",
+      "location": "ui/src/api/checklists.ts"
     },
     {
       "id": "ui/src/api/client.spec.ts",
@@ -85,9 +105,39 @@
       "location": "ui/src/api/marker-share.ts"
     },
     {
+      "id": "ui/src/api/missions.spec.ts",
+      "kind": "module",
+      "location": "ui/src/api/missions.spec.ts"
+    },
+    {
+      "id": "ui/src/api/missions.ts",
+      "kind": "module",
+      "location": "ui/src/api/missions.ts"
+    },
+    {
       "id": "ui/src/api/mock.ts",
       "kind": "module",
       "location": "ui/src/api/mock.ts"
+    },
+    {
+      "id": "ui/src/api/mock/fixtures.ts",
+      "kind": "module",
+      "location": "ui/src/api/mock/fixtures.ts"
+    },
+    {
+      "id": "ui/src/api/mock/helpers.ts",
+      "kind": "module",
+      "location": "ui/src/api/mock/helpers.ts"
+    },
+    {
+      "id": "ui/src/api/mock/kill-switch.ts",
+      "kind": "module",
+      "location": "ui/src/api/mock/kill-switch.ts"
+    },
+    {
+      "id": "ui/src/api/reconcile.spec.ts",
+      "kind": "module",
+      "location": "ui/src/api/reconcile.spec.ts"
     },
     {
       "id": "ui/src/api/sensors.ts",
@@ -98,6 +148,16 @@
       "id": "ui/src/api/setup.ts",
       "kind": "module",
       "location": "ui/src/api/setup.ts"
+    },
+    {
+      "id": "ui/src/api/teams.ts",
+      "kind": "module",
+      "location": "ui/src/api/teams.ts"
+    },
+    {
+      "id": "ui/src/api/transport-context.ts",
+      "kind": "module",
+      "location": "ui/src/api/transport-context.ts"
     },
     {
       "id": "ui/src/api/types.ts",
@@ -170,11 +230,6 @@
       "location": "ui/src/components/BaseFormattedOutput.vue"
     },
     {
-      "id": "ui/src/components/BaseFormSection.vue",
-      "kind": "module",
-      "location": "ui/src/components/BaseFormSection.vue"
-    },
-    {
       "id": "ui/src/components/BaseInput.vue",
       "kind": "module",
       "location": "ui/src/components/BaseInput.vue"
@@ -188,11 +243,6 @@
       "id": "ui/src/components/BasePagination.vue",
       "kind": "module",
       "location": "ui/src/components/BasePagination.vue"
-    },
-    {
-      "id": "ui/src/components/BaseRadioGroup.vue",
-      "kind": "module",
-      "location": "ui/src/components/BaseRadioGroup.vue"
     },
     {
       "id": "ui/src/components/BaseSelect.vue",
@@ -210,11 +260,6 @@
       "location": "ui/src/components/BaseTable.vue"
     },
     {
-      "id": "ui/src/components/BaseTextarea.vue",
-      "kind": "module",
-      "location": "ui/src/components/BaseTextarea.vue"
-    },
-    {
       "id": "ui/src/components/BaseToast.vue",
       "kind": "module",
       "location": "ui/src/components/BaseToast.vue"
@@ -225,74 +270,19 @@
       "location": "ui/src/components/BootScreen.vue"
     },
     {
+      "id": "ui/src/components/chat/ChatMessageList.vue",
+      "kind": "module",
+      "location": "ui/src/components/chat/ChatMessageList.vue"
+    },
+    {
       "id": "ui/src/components/ConnectionBanner.vue",
       "kind": "module",
       "location": "ui/src/components/ConnectionBanner.vue"
     },
     {
-      "id": "ui/src/components/cosmic/CosmicActionRow.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicActionRow.vue"
-    },
-    {
       "id": "ui/src/components/cosmic/CosmicBadge.vue",
       "kind": "module",
       "location": "ui/src/components/cosmic/CosmicBadge.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicBanner.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicBanner.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicBreadcrumb.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicBreadcrumb.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicChip.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicChip.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicDataTable.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicDataTable.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicDrawer.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicDrawer.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicEmptyState.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicEmptyState.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicInspector.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicInspector.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicMiniTable.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicMiniTable.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicModal.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicModal.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicPageFrame.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicPageFrame.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicPagination.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicPagination.vue"
     },
     {
       "id": "ui/src/components/cosmic/CosmicPanel.vue",
@@ -305,44 +295,14 @@
       "location": "ui/src/components/cosmic/CosmicPanelHeader.vue"
     },
     {
-      "id": "ui/src/components/cosmic/CosmicRegistryGrid.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicRegistryGrid.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicSkeleton.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicSkeleton.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicStageCard.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicStageCard.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicStatCard.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicStatCard.vue"
-    },
-    {
       "id": "ui/src/components/cosmic/CosmicTabs.vue",
       "kind": "module",
       "location": "ui/src/components/cosmic/CosmicTabs.vue"
     },
     {
-      "id": "ui/src/components/cosmic/CosmicToast.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicToast.vue"
-    },
-    {
       "id": "ui/src/components/cosmic/CosmicTopStatus.vue",
       "kind": "module",
       "location": "ui/src/components/cosmic/CosmicTopStatus.vue"
-    },
-    {
-      "id": "ui/src/components/cosmic/CosmicTreeList.vue",
-      "kind": "module",
-      "location": "ui/src/components/cosmic/CosmicTreeList.vue"
     },
     {
       "id": "ui/src/components/cosmic/index.ts",
@@ -470,6 +430,21 @@
       "location": "ui/src/components/users/TeamRightsMatrixPanel.vue"
     },
     {
+      "id": "ui/src/composables/map/useMapMarkerDrag.ts",
+      "kind": "module",
+      "location": "ui/src/composables/map/useMapMarkerDrag.ts"
+    },
+    {
+      "id": "ui/src/composables/map/useMapZoneEditor.spec.ts",
+      "kind": "module",
+      "location": "ui/src/composables/map/useMapZoneEditor.spec.ts"
+    },
+    {
+      "id": "ui/src/composables/map/useMapZoneEditor.ts",
+      "kind": "module",
+      "location": "ui/src/composables/map/useMapZoneEditor.ts"
+    },
+    {
       "id": "ui/src/composables/missions/useAssetAssignmentActions.ts",
       "kind": "module",
       "location": "ui/src/composables/missions/useAssetAssignmentActions.ts"
@@ -490,9 +465,29 @@
       "location": "ui/src/composables/missions/useMissionActions.ts"
     },
     {
+      "id": "ui/src/composables/missions/useMissionAllocation.ts",
+      "kind": "module",
+      "location": "ui/src/composables/missions/useMissionAllocation.ts"
+    },
+    {
       "id": "ui/src/composables/missions/useMissionScope.ts",
       "kind": "module",
       "location": "ui/src/composables/missions/useMissionScope.ts"
+    },
+    {
+      "id": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "kind": "module",
+      "location": "ui/src/composables/missions/useMissionTaskAssignments.ts"
+    },
+    {
+      "id": "ui/src/composables/missions/useMissionZones.spec.ts",
+      "kind": "module",
+      "location": "ui/src/composables/missions/useMissionZones.spec.ts"
+    },
+    {
+      "id": "ui/src/composables/missions/useMissionZones.ts",
+      "kind": "module",
+      "location": "ui/src/composables/missions/useMissionZones.ts"
     },
     {
       "id": "ui/src/composables/missions/useTeamMemberActions.ts",
@@ -503,6 +498,11 @@
       "id": "ui/src/composables/missions/useZoneActions.ts",
       "kind": "module",
       "location": "ui/src/composables/missions/useZoneActions.ts"
+    },
+    {
+      "id": "ui/src/composables/useApiErrorToast.ts",
+      "kind": "module",
+      "location": "ui/src/composables/useApiErrorToast.ts"
     },
     {
       "id": "ui/src/composables/useAsyncAction.ts",
@@ -520,9 +520,9 @@
       "location": "ui/src/composables/useAttachmentPreviews.ts"
     },
     {
-      "id": "ui/src/composables/useBackendScope.ts",
+      "id": "ui/src/composables/useChecklistCsvUpload.ts",
       "kind": "module",
-      "location": "ui/src/composables/useBackendScope.ts"
+      "location": "ui/src/composables/useChecklistCsvUpload.ts"
     },
     {
       "id": "ui/src/composables/useChecklistTemplateCrud.ts",
@@ -558,6 +558,11 @@
       "id": "ui/src/composables/useTeamRightsMatrix.ts",
       "kind": "module",
       "location": "ui/src/composables/useTeamRightsMatrix.ts"
+    },
+    {
+      "id": "ui/src/config/chat-retention.ts",
+      "kind": "module",
+      "location": "ui/src/config/chat-retention.ts"
     },
     {
       "id": "ui/src/main.ts",
@@ -855,6 +860,21 @@
       "location": "ui/src/stores/backend-scope.spec.ts"
     },
     {
+      "id": "ui/src/stores/backend-scope.ts",
+      "kind": "module",
+      "location": "ui/src/stores/backend-scope.ts"
+    },
+    {
+      "id": "ui/src/stores/chat-window.spec.ts",
+      "kind": "module",
+      "location": "ui/src/stores/chat-window.spec.ts"
+    },
+    {
+      "id": "ui/src/stores/chat-window.ts",
+      "kind": "module",
+      "location": "ui/src/stores/chat-window.ts"
+    },
+    {
       "id": "ui/src/stores/chat.spec.ts",
       "kind": "module",
       "location": "ui/src/stores/chat.spec.ts"
@@ -1015,9 +1035,49 @@
       "location": "ui/src/types/missions/routes.ts"
     },
     {
+      "id": "ui/src/types/ui.ts",
+      "kind": "module",
+      "location": "ui/src/types/ui.ts"
+    },
+    {
+      "id": "ui/src/utils/api-errors.ts",
+      "kind": "module",
+      "location": "ui/src/utils/api-errors.ts"
+    },
+    {
       "id": "ui/src/utils/api-list.ts",
       "kind": "module",
       "location": "ui/src/utils/api-list.ts"
+    },
+    {
+      "id": "ui/src/utils/checklist-csv.ts",
+      "kind": "module",
+      "location": "ui/src/utils/checklist-csv.ts"
+    },
+    {
+      "id": "ui/src/utils/checklist-presentation.ts",
+      "kind": "module",
+      "location": "ui/src/utils/checklist-presentation.ts"
+    },
+    {
+      "id": "ui/src/utils/checklist-utils.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/checklist-utils.spec.ts"
+    },
+    {
+      "id": "ui/src/utils/coalesced-refresh.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/coalesced-refresh.spec.ts"
+    },
+    {
+      "id": "ui/src/utils/coalesced-refresh.ts",
+      "kind": "module",
+      "location": "ui/src/utils/coalesced-refresh.ts"
+    },
+    {
+      "id": "ui/src/utils/dom.ts",
+      "kind": "module",
+      "location": "ui/src/utils/dom.ts"
     },
     {
       "id": "ui/src/utils/event-feed.spec.ts",
@@ -1058,6 +1118,21 @@
       "id": "ui/src/utils/map-cluster.ts",
       "kind": "module",
       "location": "ui/src/utils/map-cluster.ts"
+    },
+    {
+      "id": "ui/src/utils/map-geojson.ts",
+      "kind": "module",
+      "location": "ui/src/utils/map-geojson.ts"
+    },
+    {
+      "id": "ui/src/utils/map-marker-icons.ts",
+      "kind": "module",
+      "location": "ui/src/utils/map-marker-icons.ts"
+    },
+    {
+      "id": "ui/src/utils/map-utils.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/map-utils.spec.ts"
     },
     {
       "id": "ui/src/utils/markdown.spec.ts",
@@ -1105,6 +1180,16 @@
       "location": "ui/src/utils/mecp-display.ts"
     },
     {
+      "id": "ui/src/utils/mission-formatting.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/mission-formatting.spec.ts"
+    },
+    {
+      "id": "ui/src/utils/mission-formatting.ts",
+      "kind": "module",
+      "location": "ui/src/utils/mission-formatting.ts"
+    },
+    {
       "id": "ui/src/utils/online-help.ts",
       "kind": "module",
       "location": "ui/src/utils/online-help.ts"
@@ -1113,6 +1198,21 @@
       "id": "ui/src/utils/presence.ts",
       "kind": "module",
       "location": "ui/src/utils/presence.ts"
+    },
+    {
+      "id": "ui/src/utils/records-and-errors.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/records-and-errors.spec.ts"
+    },
+    {
+      "id": "ui/src/utils/records.ts",
+      "kind": "module",
+      "location": "ui/src/utils/records.ts"
+    },
+    {
+      "id": "ui/src/utils/reticulum-config-editor.ts",
+      "kind": "module",
+      "location": "ui/src/utils/reticulum-config-editor.ts"
     },
     {
       "id": "ui/src/utils/reticulum-config-validation.ts",
@@ -1128,6 +1228,21 @@
       "id": "ui/src/utils/reticulum-interface-schema.ts",
       "kind": "module",
       "location": "ui/src/utils/reticulum-interface-schema.ts"
+    },
+    {
+      "id": "ui/src/utils/route-query.ts",
+      "kind": "module",
+      "location": "ui/src/utils/route-query.ts"
+    },
+    {
+      "id": "ui/src/utils/routing-directory.spec.ts",
+      "kind": "module",
+      "location": "ui/src/utils/routing-directory.spec.ts"
+    },
+    {
+      "id": "ui/src/utils/routing-directory.ts",
+      "kind": "module",
+      "location": "ui/src/utils/routing-directory.ts"
     },
     {
       "id": "ui/src/utils/storage.ts",
@@ -1371,6 +1486,78 @@
       ]
     },
     {
+      "from": "ui/src/api/chat.spec.ts",
+      "to": "ui/src/api/chat.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.spec.ts",
+          "line": 2,
+          "detail": "import { decodeChatMessage, fetchChatPage } from \"./chat\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/chat.spec.ts",
+      "to": "ui/src/api/client.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.spec.ts",
+          "line": 4,
+          "detail": "import { get } from \"./client\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/chat.ts",
+      "to": "ui/src/api/client.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.ts",
+          "line": 1,
+          "detail": "import { get, post, type ApiError } from \"./client\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/chat.ts",
+      "to": "ui/src/api/endpoints.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.ts",
+          "line": 2,
+          "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/chat.ts",
+      "to": "ui/src/api/types.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.ts",
+          "line": 3,
+          "detail": "import type { ChatAttachment, ChatMessage } from \"./types\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/chat.ts",
+      "to": "ui/src/utils/api-list.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/chat.ts",
+          "line": 4,
+          "detail": "import { unwrapApiList } from \"../utils/api-list\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/api/checklist-create.spec.ts",
       "to": "ui/src/api/checklist-create.ts",
       "kind": "test-import",
@@ -1391,6 +1578,54 @@
           "location": "ui/src/api/checklist-create.ts",
           "line": 1,
           "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/checklists.ts",
+      "to": "ui/src/api/client.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/checklists.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest, get, patch as patchRequest, post } from \"./client\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/checklists.ts",
+      "to": "ui/src/api/endpoints.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/checklists.ts",
+          "line": 2,
+          "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/checklists.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/checklists.ts",
+          "line": 3,
+          "detail": "import type { ChecklistCellRaw, ChecklistColumnRaw, ChecklistRaw, ChecklistTaskRaw } from \"../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/checklists.ts",
+      "to": "ui/src/utils/checklist-presentation.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/checklists.ts",
+          "line": 9,
+          "detail": "import { findDueColumnUid, parseDueRelativeMinutes, resolveChecklistTaskName, toSortedChecklistColumns } from \"../utils/checklist-presentation\";"
         }
       ]
     },
@@ -1444,13 +1679,13 @@
     },
     {
       "from": "ui/src/api/client.ts",
-      "to": "ui/src/stores/connection.ts",
+      "to": "ui/src/api/transport-context.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/api/client.ts",
           "line": 1,
-          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+          "detail": "import { getTransportContext } from \"./transport-context\";"
         }
       ]
     },
@@ -1599,6 +1834,150 @@
       ]
     },
     {
+      "from": "ui/src/api/missions.spec.ts",
+      "to": "ui/src/api/missions.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/missions.spec.ts",
+          "line": 2,
+          "detail": "import { reconcileMissionZones } from \"./missions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/missions.ts",
+      "to": "ui/src/api/client.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/missions.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest, get, patch as patchRequest, post, put } from \"./client\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/missions.ts",
+      "to": "ui/src/api/endpoints.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/missions.ts",
+          "line": 2,
+          "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/missions.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/missions.ts",
+          "line": 3,
+          "detail": "import type { AssetRaw, AssignmentRaw, ChecklistRaw, MissionChangeRaw, MissionRaw, TeamMemberRaw, TeamRaw, TemplateRaw, ZoneRaw } from \"../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock.ts",
+      "to": "ui/src/api/mock/fixtures.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock.ts",
+          "line": 1,
+          "detail": "import { createInitialMockState, mockMarkerSymbols } from \"./mock/fixtures\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock.ts",
+      "to": "ui/src/api/mock/helpers.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock.ts",
+          "line": 2,
+          "detail": "import { jsonResponse, nowIso, parseBody, textResponse } from \"./mock/helpers\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock.ts",
+      "to": "ui/src/api/mock/kill-switch.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock.ts",
+          "line": 3,
+          "detail": "import { buildKillSwitchStatusPayload } from \"./mock/kill-switch\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock/fixtures.ts",
+      "to": "ui/src/api/mock/helpers.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock/fixtures.ts",
+          "line": 1,
+          "detail": "import { nowIso } from \"./helpers\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock/kill-switch.ts",
+      "to": "ui/src/api/mock/fixtures.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock/kill-switch.ts",
+          "line": 1,
+          "detail": "import type { MockState } from \"./fixtures\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/mock/kill-switch.ts",
+      "to": "ui/src/api/mock/helpers.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/mock/kill-switch.ts",
+          "line": 2,
+          "detail": "import { nowIso } from \"./helpers\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/reconcile.spec.ts",
+      "to": "ui/src/api/missions.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/reconcile.spec.ts",
+          "line": 14,
+          "detail": "import { reconcileMissionZones } from \"./missions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/reconcile.spec.ts",
+      "to": "ui/src/api/teams.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/reconcile.spec.ts",
+          "line": 15,
+          "detail": "import { reconcileTeamMemberClients } from \"./teams\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/api/sensors.ts",
       "to": "ui/src/api/client.ts",
       "kind": "import",
@@ -1643,6 +2022,42 @@
           "location": "ui/src/api/setup.ts",
           "line": 2,
           "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/teams.ts",
+      "to": "ui/src/api/client.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/teams.ts",
+          "line": 1,
+          "detail": "import { del as deleteRequest, post, put } from \"./client\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/teams.ts",
+      "to": "ui/src/api/endpoints.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/api/teams.ts",
+          "line": 2,
+          "detail": "import { endpoints } from \"./endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/api/teams.ts",
+      "to": "ui/src/types/api.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/api/teams.ts",
+          "line": 3,
+          "detail": "import type { TeamMemberRecord, TeamRecord } from \"../types/api\";"
         }
       ]
     },
@@ -1696,13 +2111,13 @@
     },
     {
       "from": "ui/src/api/ws.ts",
-      "to": "ui/src/stores/connection.ts",
+      "to": "ui/src/api/transport-context.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/api/ws.ts",
           "line": 2,
-          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+          "detail": "import { getTransportContext } from \"./transport-context\";"
         }
       ]
     },
@@ -2070,35 +2485,6 @@
       ]
     },
     {
-      "from": "ui/src/components/BaseRadioGroup.vue",
-      "to": "ui/src/components/BaseField.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/BaseRadioGroup.vue",
-          "line": 21,
-          "detail": "import BaseField from \"./BaseField.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/BaseRadioGroup.vue",
-      "to": "ui/src/types/cosmic-ui.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/components/BaseRadioGroup.vue",
-          "line": 22,
-          "detail": "import type { CosmicFieldState } from \"../types/cosmic-ui\";"
-        },
-        {
-          "location": "ui/src/components/BaseRadioGroup.vue",
-          "line": 23,
-          "detail": "import type { CosmicSize } from \"../types/cosmic-ui\";"
-        }
-      ]
-    },
-    {
       "from": "ui/src/components/BaseSelect.vue",
       "to": "ui/src/components/BaseField.vue",
       "kind": "import",
@@ -2128,35 +2514,6 @@
       ]
     },
     {
-      "from": "ui/src/components/BaseTextarea.vue",
-      "to": "ui/src/components/BaseField.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/BaseTextarea.vue",
-          "line": 30,
-          "detail": "import BaseField from \"./BaseField.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/BaseTextarea.vue",
-      "to": "ui/src/types/cosmic-ui.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/components/BaseTextarea.vue",
-          "line": 31,
-          "detail": "import type { CosmicFieldState } from \"../types/cosmic-ui\";"
-        },
-        {
-          "location": "ui/src/components/BaseTextarea.vue",
-          "line": 32,
-          "detail": "import type { CosmicSize } from \"../types/cosmic-ui\";"
-        }
-      ]
-    },
-    {
       "from": "ui/src/components/BaseToast.vue",
       "to": "ui/src/stores/toasts.ts",
       "kind": "import",
@@ -2165,6 +2522,66 @@
           "location": "ui/src/components/BaseToast.vue",
           "line": 46,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/chat/ChatMessageList.vue",
+      "to": "ui/src/api/endpoints.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/components/chat/ChatMessageList.vue",
+          "line": 29,
+          "detail": "import { endpoints } from \"../../api/endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/chat/ChatMessageList.vue",
+      "to": "ui/src/api/types.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/components/chat/ChatMessageList.vue",
+          "line": 28,
+          "detail": "import type { ChatAttachment, ChatMessage } from \"../../api/types\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/chat/ChatMessageList.vue",
+      "to": "ui/src/components/BaseButton.vue",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/components/chat/ChatMessageList.vue",
+          "line": 30,
+          "detail": "import BaseButton from \"../BaseButton.vue\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/chat/ChatMessageList.vue",
+      "to": "ui/src/composables/useAttachmentPreviews.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/components/chat/ChatMessageList.vue",
+          "line": 31,
+          "detail": "import { useAttachmentPreviews } from \"../../composables/useAttachmentPreviews\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/chat/ChatMessageList.vue",
+      "to": "ui/src/config/chat-retention.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/components/chat/ChatMessageList.vue",
+          "line": 32,
+          "detail": "import { resolveChatRetention } from \"../../config/chat-retention\";"
         }
       ]
     },
@@ -2205,102 +2622,6 @@
       ]
     },
     {
-      "from": "ui/src/components/cosmic/CosmicDataTable.vue",
-      "to": "ui/src/components/BaseTable.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicDataTable.vue",
-          "line": 13,
-          "detail": "import BaseTable from \"../BaseTable.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicDrawer.vue",
-      "to": "ui/src/components/BaseDrawer.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicDrawer.vue",
-          "line": 14,
-          "detail": "import BaseDrawer from \"../BaseDrawer.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicDrawer.vue",
-      "to": "ui/src/types/cosmic-ui.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicDrawer.vue",
-          "line": 16,
-          "detail": "import type { CosmicSize } from \"../../types/cosmic-ui\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicModal.vue",
-      "to": "ui/src/components/BaseModal.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicModal.vue",
-          "line": 14,
-          "detail": "import BaseModal from \"../BaseModal.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicModal.vue",
-      "to": "ui/src/types/cosmic-ui.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicModal.vue",
-          "line": 16,
-          "detail": "import type { CosmicSize } from \"../../types/cosmic-ui\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicPagination.vue",
-      "to": "ui/src/components/BasePagination.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicPagination.vue",
-          "line": 8,
-          "detail": "import BasePagination from \"../BasePagination.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicSkeleton.vue",
-      "to": "ui/src/components/LoadingSkeleton.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicSkeleton.vue",
-          "line": 6,
-          "detail": "import LoadingSkeleton from \"../LoadingSkeleton.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/CosmicToast.vue",
-      "to": "ui/src/components/BaseToast.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/CosmicToast.vue",
-          "line": 6,
-          "detail": "import BaseToast from \"../BaseToast.vue\";"
-        }
-      ]
-    },
-    {
       "from": "ui/src/components/cosmic/CosmicTopStatus.vue",
       "to": "ui/src/components/OnlineHelpLauncher.vue",
       "kind": "import",
@@ -2326,157 +2647,13 @@
     },
     {
       "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicActionRow.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 1,
-          "detail": "export { default as CosmicActionRow } from \"./CosmicActionRow.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
       "to": "ui/src/components/cosmic/CosmicBadge.vue",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/components/cosmic/index.ts",
-          "line": 2,
+          "line": 1,
           "detail": "export { default as CosmicBadge } from \"./CosmicBadge.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicBanner.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 3,
-          "detail": "export { default as CosmicBanner } from \"./CosmicBanner.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicBreadcrumb.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 4,
-          "detail": "export { default as CosmicBreadcrumb } from \"./CosmicBreadcrumb.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicChip.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 5,
-          "detail": "export { default as CosmicChip } from \"./CosmicChip.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicDataTable.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 6,
-          "detail": "export { default as CosmicDataTable } from \"./CosmicDataTable.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicDrawer.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 7,
-          "detail": "export { default as CosmicDrawer } from \"./CosmicDrawer.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicEmptyState.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 8,
-          "detail": "export { default as CosmicEmptyState } from \"./CosmicEmptyState.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicInspector.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 9,
-          "detail": "export { default as CosmicInspector } from \"./CosmicInspector.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicMiniTable.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 10,
-          "detail": "export { default as CosmicMiniTable } from \"./CosmicMiniTable.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicModal.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 11,
-          "detail": "export { default as CosmicModal } from \"./CosmicModal.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicPageFrame.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 12,
-          "detail": "export { default as CosmicPageFrame } from \"./CosmicPageFrame.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicPagination.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 13,
-          "detail": "export { default as CosmicPagination } from \"./CosmicPagination.vue\";"
         }
       ]
     },
@@ -2487,7 +2664,7 @@
       "evidence": [
         {
           "location": "ui/src/components/cosmic/index.ts",
-          "line": 14,
+          "line": 2,
           "detail": "export { default as CosmicPanel } from \"./CosmicPanel.vue\";"
         }
       ]
@@ -2499,56 +2676,8 @@
       "evidence": [
         {
           "location": "ui/src/components/cosmic/index.ts",
-          "line": 15,
+          "line": 3,
           "detail": "export { default as CosmicPanelHeader } from \"./CosmicPanelHeader.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicRegistryGrid.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 16,
-          "detail": "export { default as CosmicRegistryGrid } from \"./CosmicRegistryGrid.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicSkeleton.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 17,
-          "detail": "export { default as CosmicSkeleton } from \"./CosmicSkeleton.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicStageCard.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 18,
-          "detail": "export { default as CosmicStageCard } from \"./CosmicStageCard.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicStatCard.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 19,
-          "detail": "export { default as CosmicStatCard } from \"./CosmicStatCard.vue\";"
         }
       ]
     },
@@ -2559,20 +2688,8 @@
       "evidence": [
         {
           "location": "ui/src/components/cosmic/index.ts",
-          "line": 20,
+          "line": 4,
           "detail": "export { default as CosmicTabs } from \"./CosmicTabs.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicToast.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 21,
-          "detail": "export { default as CosmicToast } from \"./CosmicToast.vue\";"
         }
       ]
     },
@@ -2583,20 +2700,8 @@
       "evidence": [
         {
           "location": "ui/src/components/cosmic/index.ts",
-          "line": 22,
+          "line": 5,
           "detail": "export { default as CosmicTopStatus } from \"./CosmicTopStatus.vue\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/components/cosmic/index.ts",
-      "to": "ui/src/components/cosmic/CosmicTreeList.vue",
-      "kind": "import",
-      "evidence": [
-        {
-          "location": "ui/src/components/cosmic/index.ts",
-          "line": 23,
-          "detail": "export { default as CosmicTreeList } from \"./CosmicTreeList.vue\";"
         }
       ]
     },
@@ -3279,7 +3384,7 @@
       "evidence": [
         {
           "location": "ui/src/components/ReticulumConfigEditor.vue",
-          "line": 609,
+          "line": 618,
           "detail": "import type { ReticulumDiscoveredInterfaceEntry } from \"../api/types\";"
         }
       ]
@@ -3394,12 +3499,24 @@
     },
     {
       "from": "ui/src/components/ReticulumConfigEditor.vue",
+      "to": "ui/src/utils/reticulum-config-editor.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/components/ReticulumConfigEditor.vue",
+          "line": 599,
+          "detail": "import { createEmptySubinterfaceRow, filterExtras, formatFieldTextValue, mergeExtras, parseSubinterfaceRows, resolveInterfaceFieldValue, setInterfaceFieldValue,"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/components/ReticulumConfigEditor.vue",
       "to": "ui/src/utils/reticulum-config-validation.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/components/ReticulumConfigEditor.vue",
-          "line": 601,
+          "line": 610,
           "detail": "import { validateReticulumConfigState } from \"../utils/reticulum-config-validation\";"
         }
       ]
@@ -3412,7 +3529,7 @@
         {
           "location": "ui/src/components/ReticulumConfigEditor.vue",
           "line": 589,
-          "detail": "import { createInterfaceId, getEntryValue, parseBool, parseConfigList, parseReticulumInterfaceConfigEntry, removeEntry, serializeConfigList, setEntryValue, type"
+          "detail": "import { createInterfaceId, getEntryValue, parseBool, parseReticulumInterfaceConfigEntry, removeEntry, setEntryValue, type KeyValueItem, type ReticulumInterface"
         }
       ]
     },
@@ -3423,7 +3540,7 @@
       "evidence": [
         {
           "location": "ui/src/components/ReticulumConfigEditor.vue",
-          "line": 602,
+          "line": 611,
           "detail": "import { DEFAULT_INTERFACE_TYPE, getCreatableInterfaceTypeGroups, getVisibleTypedFieldsForInterface, RETICULUM_GLOBAL_DISCOVERY_FIELDS, type ReticulumFieldDefin"
         }
       ]
@@ -3715,6 +3832,30 @@
       ]
     },
     {
+      "from": "ui/src/composables/map/useMapZoneEditor.spec.ts",
+      "to": "ui/src/composables/map/useMapZoneEditor.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/map/useMapZoneEditor.spec.ts",
+          "line": 4,
+          "detail": "import { useMapZoneVertexEditor } from \"./useMapZoneEditor\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/map/useMapZoneEditor.ts",
+      "to": "ui/src/utils/geometry.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/map/useMapZoneEditor.ts",
+          "line": 3,
+          "detail": "import type { GeoPoint } from \"../../utils/geometry\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/composables/missions/useAssetAssignmentActions.ts",
       "to": "ui/src/api/client.ts",
       "kind": "import",
@@ -3887,6 +4028,54 @@
       ]
     },
     {
+      "from": "ui/src/composables/missions/useMissionAllocation.ts",
+      "to": "ui/src/api/missions.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionAllocation.ts",
+          "line": 3,
+          "detail": "import { createMissionTeam, linkTeamToMission, upsertMissionTeamMember } from \"../../api/missions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionAllocation.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionAllocation.ts",
+          "line": 4,
+          "detail": "import type { TeamMemberRaw, TeamRaw } from \"../../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionAllocation.ts",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionAllocation.ts",
+          "line": 5,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionAllocation.ts",
+      "to": "ui/src/utils/mission-formatting.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionAllocation.ts",
+          "line": 6,
+          "detail": "import { resolveTeamMemberIdentity } from \"../../utils/mission-formatting\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/composables/missions/useMissionScope.ts",
       "to": "ui/src/stores/missionWorkspace.ts",
       "kind": "import",
@@ -3895,6 +4084,114 @@
           "location": "ui/src/composables/missions/useMissionScope.ts",
           "line": 5,
           "detail": "import { useMissionWorkspaceStore } from \"../../stores/missionWorkspace\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionScope.ts",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionScope.ts",
+          "line": 6,
+          "detail": "import { queryText } from \"../../utils/route-query\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "to": "ui/src/api/missions.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+          "line": 2,
+          "detail": "import { deployMissionAsset, upsertMissionAssignment } from \"../../api/missions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+          "line": 3,
+          "detail": "import type { AssetRaw, AssignmentRaw, TeamMemberRaw } from \"../../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "to": "ui/src/utils/mission-formatting.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+          "line": 4,
+          "detail": "import { resolveTeamMemberIdentity } from \"../../utils/mission-formatting\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+          "line": 5,
+          "detail": "import { toStringList } from \"../../utils/records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionZones.spec.ts",
+      "to": "ui/src/composables/missions/useMissionZones.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionZones.spec.ts",
+          "line": 3,
+          "detail": "import { useMissionZones } from \"./useMissionZones\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionZones.spec.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "test-type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionZones.spec.ts",
+          "line": 4,
+          "detail": "import type { ZoneRaw } from \"../../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionZones.ts",
+      "to": "ui/src/api/missions.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionZones.ts",
+          "line": 2,
+          "detail": "import { createZone, reconcileMissionZones } from \"../../api/missions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/missions/useMissionZones.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/missions/useMissionZones.ts",
+          "line": 3,
+          "detail": "import type { ZoneRaw } from \"../../types/missions/raw\";"
         }
       ]
     },
@@ -3984,6 +4281,30 @@
       ]
     },
     {
+      "from": "ui/src/composables/useApiErrorToast.ts",
+      "to": "ui/src/stores/toasts.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/useApiErrorToast.ts",
+          "line": 1,
+          "detail": "import { useToastStore } from \"../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/useApiErrorToast.ts",
+      "to": "ui/src/utils/api-errors.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/useApiErrorToast.ts",
+          "line": 2,
+          "detail": "import { resolveApiErrorToast } from \"../utils/api-errors\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/composables/useAttachmentPreviews.spec.ts",
       "to": "ui/src/api/client.ts",
       "kind": "test-import",
@@ -4044,14 +4365,26 @@
       ]
     },
     {
-      "from": "ui/src/composables/useBackendScope.ts",
-      "to": "ui/src/stores/connection.ts",
+      "from": "ui/src/composables/useChecklistCsvUpload.ts",
+      "to": "ui/src/stores/toasts.ts",
       "kind": "import",
       "evidence": [
         {
-          "location": "ui/src/composables/useBackendScope.ts",
+          "location": "ui/src/composables/useChecklistCsvUpload.ts",
           "line": 2,
-          "detail": "import { useConnectionStore } from \"../stores/connection\";"
+          "detail": "import { useToastStore } from \"../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/useChecklistCsvUpload.ts",
+      "to": "ui/src/utils/checklist-csv.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/useChecklistCsvUpload.ts",
+          "line": 3,
+          "detail": "import { parseUploadedCsvBytes, serializeCsvRows } from \"../utils/checklist-csv\";"
         }
       ]
     },
@@ -4076,6 +4409,30 @@
           "location": "ui/src/composables/useChecklistTemplateCrud.ts",
           "line": 3,
           "detail": "import { endpoints } from \"../api/endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/useChecklistTemplateCrud.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/useChecklistTemplateCrud.ts",
+          "line": 4,
+          "detail": "import type { ChecklistTemplateEditorMode, ChecklistTemplateSourceType } from \"../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/composables/useChecklistTemplateDraft.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/composables/useChecklistTemplateDraft.ts",
+          "line": 1,
+          "detail": "import type { ChecklistTemplateColumnType, ChecklistTemplateDraftColumn } from \"../types/missions/raw\";"
         }
       ]
     },
@@ -4270,7 +4627,7 @@
       "evidence": [
         {
           "location": "ui/src/main.ts",
-          "line": 3,
+          "line": 4,
           "detail": "import App from \"./App.vue\";"
         }
       ]
@@ -4282,8 +4639,20 @@
       "evidence": [
         {
           "location": "ui/src/main.ts",
-          "line": 4,
+          "line": 5,
           "detail": "import router from \"./router\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/main.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/main.ts",
+          "line": 3,
+          "detail": "import \"./stores/connection\";"
         }
       ]
     },
@@ -4361,12 +4730,24 @@
     },
     {
       "from": "ui/src/pages/ChatPage.vue",
+      "to": "ui/src/api/chat.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChatPage.vue",
+          "line": 157,
+          "detail": "import { decodeChatMessage } from \"../api/chat\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChatPage.vue",
       "to": "ui/src/api/client.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 194,
+          "line": 159,
           "detail": "import { getBlob } from \"../api/client\";"
         }
       ]
@@ -4378,7 +4759,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 193,
+          "line": 158,
           "detail": "import { endpoints } from \"../api/endpoints\";"
         }
       ]
@@ -4390,12 +4771,12 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 196,
+          "line": 160,
           "detail": "import type { ChatAttachment } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 197,
+          "line": 161,
           "detail": "import type { ChatMessage } from \"../api/types\";"
         }
       ]
@@ -4407,7 +4788,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 199,
+          "line": 163,
           "detail": "import { WsClient } from \"../api/ws\";"
         }
       ]
@@ -4419,7 +4800,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 198,
+          "line": 162,
           "detail": "import type { WsMessage } from \"../api/ws\";"
         }
       ]
@@ -4431,7 +4812,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 191,
+          "line": 154,
           "detail": "import BaseButton from \"../components/BaseButton.vue\";"
         }
       ]
@@ -4443,20 +4824,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 192,
+          "line": 155,
           "detail": "import BaseSelect from \"../components/BaseSelect.vue\";"
         }
       ]
     },
     {
       "from": "ui/src/pages/ChatPage.vue",
-      "to": "ui/src/composables/useAttachmentPreviews.ts",
+      "to": "ui/src/components/chat/ChatMessageList.vue",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 195,
-          "detail": "import { useAttachmentPreviews } from \"../composables/useAttachmentPreviews\";"
+          "line": 156,
+          "detail": "import ChatMessageList from \"../components/chat/ChatMessageList.vue\";"
         }
       ]
     },
@@ -4467,7 +4848,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 206,
+          "line": 170,
           "detail": "import { useIdentityEnrichment } from \"../composables/useIdentityEnrichment\";"
         }
       ]
@@ -4479,7 +4860,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 205,
+          "line": 169,
           "detail": "import { useAppStore } from \"../stores/app\";"
         }
       ]
@@ -4491,7 +4872,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 200,
+          "line": 164,
           "detail": "import { useChatStore } from \"../stores/chat\";"
         }
       ]
@@ -4503,7 +4884,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 201,
+          "line": 165,
           "detail": "import { useConnectionStore } from \"../stores/connection\";"
         }
       ]
@@ -4515,7 +4896,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 207,
+          "line": 171,
           "detail": "import { useIdentityDirectoryStore } from \"../stores/identity-directory\";"
         }
       ]
@@ -4527,7 +4908,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 202,
+          "line": 166,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
         }
       ]
@@ -4539,7 +4920,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 203,
+          "line": 167,
           "detail": "import { useTopicsStore } from \"../stores/topics\";"
         }
       ]
@@ -4551,7 +4932,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 204,
+          "line": 168,
           "detail": "import { useUsersStore } from \"../stores/users\";"
         }
       ]
@@ -4563,7 +4944,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 208,
+          "line": 172,
           "detail": "import { resolveIdentityLabel } from \"../utils/identity\";"
         }
       ]
@@ -4575,8 +4956,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChatPage.vue",
-          "line": 209,
+          "line": 173,
           "detail": "import { isPresenceOnline } from \"../utils/presence\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/api/checklists.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 610,
+          "detail": "import { addChecklistTask, createChecklistFromTemplate, createChecklistRunFromCsvImport, deleteChecklistByUid, fetchChecklistByUid, importChecklistCsv, linkChec"
         }
       ]
     },
@@ -4587,20 +4980,8 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 609,
-          "detail": "import { del as deleteRequest, get, patch as patchRequest, post } from \"../api/client\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/pages/ChecklistsPage.vue",
-      "to": "ui/src/api/client.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/pages/ChecklistsPage.vue",
           "line": 608,
-          "detail": "import type { ApiError } from \"../api/client\";"
+          "detail": "import { get } from \"../api/client\";"
         }
       ]
     },
@@ -4611,7 +4992,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 610,
+          "line": 609,
           "detail": "import { endpoints } from \"../api/endpoints\";"
         }
       ]
@@ -4623,7 +5004,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 611,
+          "line": 624,
           "detail": "import BaseButton from \"../components/BaseButton.vue\";"
         }
       ]
@@ -4635,7 +5016,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 613,
+          "line": 626,
           "detail": "import BaseModal from \"../components/BaseModal.vue\";"
         }
       ]
@@ -4647,7 +5028,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 614,
+          "line": 627,
           "detail": "import BaseSelect from \"../components/BaseSelect.vue\";"
         }
       ]
@@ -4659,8 +5040,56 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 612,
+          "line": 625,
           "detail": "import CosmicTopStatus from \"../components/cosmic/CosmicTopStatus.vue\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/composables/useApiErrorToast.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 620,
+          "detail": "import { useApiErrorToast } from \"../composables/useApiErrorToast\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/composables/useChecklistCsvUpload.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 621,
+          "detail": "import { useChecklistCsvUpload } from \"../composables/useChecklistCsvUpload\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/composables/useChecklistTemplateCrud.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 622,
+          "detail": "import { useChecklistTemplateCrud } from \"../composables/useChecklistTemplateCrud\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/composables/useChecklistTemplateDraft.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 623,
+          "detail": "import { useChecklistTemplateDraft } from \"../composables/useChecklistTemplateDraft\";"
         }
       ]
     },
@@ -4671,8 +5100,44 @@
       "evidence": [
         {
           "location": "ui/src/pages/ChecklistsPage.vue",
-          "line": 615,
+          "line": 628,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 648,
+          "detail": "import type { ChecklistRaw, ChecklistTemplateDraftColumn, ChecklistTemplateEditorMode, ChecklistTemplateOption, ChecklistTemplateSourceType, MissionRaw, Templat"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/utils/checklist-presentation.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 630,
+          "detail": "import { buildChecklistDetailColumns, buildChecklistDetailRows, buildChecklistDraftName, buildChecklistTemplateSelectionKey, checklistDescriptionLabel, checklis"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/ChecklistsPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/ChecklistsPage.vue",
+          "line": 629,
+          "detail": "import { queryText } from \"../utils/route-query\";"
         }
       ]
     },
@@ -5318,6 +5783,18 @@
       ]
     },
     {
+      "from": "ui/src/pages/MissionAssetsPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/MissionAssetsPage.vue",
+          "line": 21,
+          "detail": "import { queryText } from \"../utils/route-query\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/pages/MissionLogsPage.vue",
       "to": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
       "kind": "import",
@@ -5458,6 +5935,18 @@
           "location": "ui/src/pages/missions/domains/AssetObjectLegacyPage.vue",
           "line": 184,
           "detail": "import { useToastStore } from \"../../../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/domains/AssetObjectLegacyPage.vue",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/domains/AssetObjectLegacyPage.vue",
+          "line": 187,
+          "detail": "import type { AssetRaw, AssignmentRaw, MissionRaw, TeamMemberRaw, TeamRaw } from \"../../../types/missions/raw\";"
         }
       ]
     },
@@ -5698,6 +6187,30 @@
           "location": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
           "line": 185,
           "detail": "import { useToastStore } from \"../../../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
+          "line": 189,
+          "detail": "import type { LogEntryRaw, MissionRaw } from \"../../../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/domains/LogEntryObjectLegacyPage.vue",
+          "line": 190,
+          "detail": "import type { SelectOption } from \"../../../types/ui\";"
         }
       ]
     },
@@ -6019,6 +6532,18 @@
       ]
     },
     {
+      "from": "ui/src/pages/missions/MissionChecklistMissionLinkModal.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionChecklistMissionLinkModal.vue",
+          "line": 27,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/pages/missions/MissionChecklistTemplateModal.vue",
       "to": "ui/src/components/BaseButton.vue",
       "kind": "import",
@@ -6055,6 +6580,30 @@
       ]
     },
     {
+      "from": "ui/src/pages/missions/MissionChecklistTemplateModal.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionChecklistTemplateModal.vue",
+          "line": 55,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionChecklistTemplateModal.vue",
+      "to": "ui/src/utils/dom.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionChecklistTemplateModal.vue",
+          "line": 56,
+          "detail": "import { readInputValue } from \"../../utils/dom\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/pages/missions/MissionChecklistWorkspaceScreen.vue",
       "to": "ui/src/components/BaseButton.vue",
       "kind": "import",
@@ -6063,6 +6612,18 @@
           "location": "ui/src/pages/missions/MissionChecklistWorkspaceScreen.vue",
           "line": 476,
           "detail": "import BaseButton from \"../../components/BaseButton.vue\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionChecklistWorkspaceScreen.vue",
+      "to": "ui/src/utils/dom.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionChecklistWorkspaceScreen.vue",
+          "line": 477,
+          "detail": "import { readInputValue } from \"../../utils/dom\";"
         }
       ]
     },
@@ -6092,6 +6653,30 @@
           "location": "ui/src/pages/missions/MissionFormScreen.vue",
           "line": 251,
           "detail": "import { getMissionStatusTone } from \"./mission-status\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionFormScreen.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionFormScreen.vue",
+          "line": 252,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionFormScreen.vue",
+      "to": "ui/src/utils/dom.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionFormScreen.vue",
+          "line": 253,
+          "detail": "import { readInputValue } from \"../../utils/dom\";"
         }
       ]
     },
@@ -6128,6 +6713,18 @@
           "location": "ui/src/pages/missions/MissionMemberAllocationModal.vue",
           "line": 56,
           "detail": "import BaseSelect from \"../../components/BaseSelect.vue\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionMemberAllocationModal.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionMemberAllocationModal.vue",
+          "line": 57,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
         }
       ]
     },
@@ -6261,8 +6858,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 547,
+          "line": 604,
           "detail": "import { resolveChecklistCreateEndpoint } from \"../../api/checklist-create\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/api/checklists.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 603,
+          "detail": "import { importChecklistCsv } from \"../../api/checklists\";"
         }
       ]
     },
@@ -6304,6 +6913,18 @@
     },
     {
       "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/api/missions.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 568,
+          "detail": "import { broadcastMissionChange, createMission, fetchChecklistTemplates, fetchMissionSnapshots, joinChecklist, linkTeamToMission, publishChecklistToFeed, reconc"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
       "to": "ui/src/components/BaseButton.vue",
       "kind": "import",
       "evidence": [
@@ -6333,8 +6954,68 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 544,
+          "line": 545,
           "detail": "import { useAuditExportActions } from \"../../composables/missions/useAuditExportActions\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/composables/missions/useMissionAllocation.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 546,
+          "detail": "import { useMissionAllocation } from \"../../composables/missions/useMissionAllocation\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/composables/missions/useMissionTaskAssignments.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 547,
+          "detail": "import { useMissionTaskAssignments } from \"../../composables/missions/useMissionTaskAssignments\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/composables/missions/useMissionZones.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 548,
+          "detail": "import { useMissionZones } from \"../../composables/missions/useMissionZones\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/composables/useApiErrorToast.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 549,
+          "detail": "import { useApiErrorToast } from \"../../composables/useApiErrorToast\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/composables/useChecklistCsvUpload.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 544,
+          "detail": "import { useChecklistCsvUpload } from \"../../composables/useChecklistCsvUpload\";"
         }
       ]
     },
@@ -6551,8 +7232,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 545,
+          "line": 550,
           "detail": "import { useToastStore } from \"../../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 607,
+          "detail": "import type { AssetRaw, AssignmentRaw, ChecklistCellRaw, ChecklistColumnRaw, ChecklistRaw, ChecklistTaskRaw, ChecklistTemplateColumnType, ChecklistTemplateDraft"
         }
       ]
     },
@@ -6563,8 +7256,68 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 546,
+          "line": 551,
           "detail": "import { unwrapApiList } from \"../../utils/api-list\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/utils/checklist-csv.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 554,
+          "detail": "import { serializeCsvRows } from \"../../utils/checklist-csv\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/utils/checklist-presentation.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 581,
+          "detail": "import { buildChecklistDetailColumns, buildChecklistDetailRows, buildChecklistTemplateSelectionKey, checklistDescriptionLabel, checklistOriginLabel, collectChec"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/utils/mission-formatting.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 555,
+          "detail": "import { formatAuditTime, formatCountdownSegment, formatDomainEventMessage, fromDatetimeLocalValue, joinCommaSeparated, resolveTeamMemberIdentity, splitCommaSep"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 552,
+          "detail": "import { asRecord, toStringList } from \"../../utils/records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionsLegacyPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
+          "line": 553,
+          "detail": "import { queryText } from \"../../utils/route-query\";"
         }
       ]
     },
@@ -6575,7 +7328,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 548,
+          "line": 605,
           "detail": "import { loadJson, saveJson } from \"../../utils/storage\";"
         }
       ]
@@ -6587,7 +7340,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/missions/MissionsLegacyPage.vue",
-          "line": 549,
+          "line": 606,
           "detail": "import { resolveTeamMemberPrimaryLabel } from \"../../utils/team-members\";"
         }
       ]
@@ -6711,6 +7464,30 @@
       ]
     },
     {
+      "from": "ui/src/pages/missions/MissionTeamAllocationModal.vue",
+      "to": "ui/src/types/ui.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionTeamAllocationModal.vue",
+          "line": 73,
+          "detail": "import type { SelectOption } from \"../../types/ui\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/missions/MissionTeamAllocationModal.vue",
+      "to": "ui/src/utils/dom.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/missions/MissionTeamAllocationModal.vue",
+          "line": 74,
+          "detail": "import { readInputValue } from \"../../utils/dom\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/pages/MissionsPage.vue",
       "to": "ui/src/stores/missionWorkspace.ts",
       "kind": "import",
@@ -6731,6 +7508,18 @@
           "location": "ui/src/pages/MissionsPage.vue",
           "line": 24,
           "detail": "import { MISSION_DOMAIN_ROUTE_NAMES } from \"../types/missions/routes\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/MissionsPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/MissionsPage.vue",
+          "line": 25,
+          "detail": "import { queryText } from \"../utils/route-query\";"
         }
       ]
     },
@@ -6801,20 +7590,8 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 134,
-          "detail": "import { get, post } from \"../api/client\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/pages/TeamRosterPage.vue",
-      "to": "ui/src/api/client.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/pages/TeamRosterPage.vue",
           "line": 133,
-          "detail": "import type { ApiError } from \"../api/client\";"
+          "detail": "import { get, post } from \"../api/client\";"
         }
       ]
     },
@@ -6825,7 +7602,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 135,
+          "line": 134,
           "detail": "import { endpoints } from \"../api/endpoints\";"
         }
       ]
@@ -6837,7 +7614,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 136,
+          "line": 135,
           "detail": "import BaseButton from \"../components/BaseButton.vue\";"
         }
       ]
@@ -6849,7 +7626,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 138,
+          "line": 137,
           "detail": "import BaseSelect from \"../components/BaseSelect.vue\";"
         }
       ]
@@ -6861,8 +7638,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 137,
+          "line": 136,
           "detail": "import CosmicTopStatus from \"../components/cosmic/CosmicTopStatus.vue\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/TeamRosterPage.vue",
+      "to": "ui/src/composables/useApiErrorToast.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/TeamRosterPage.vue",
+          "line": 141,
+          "detail": "import { useApiErrorToast } from \"../composables/useApiErrorToast\";"
         }
       ]
     },
@@ -6873,8 +7662,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 139,
+          "line": 138,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/TeamRosterPage.vue",
+      "to": "ui/src/types/api.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/TeamRosterPage.vue",
+          "line": 144,
+          "detail": "import type { MissionRecord, TeamMemberRecord, TeamRecord } from \"../types/api\";"
         }
       ]
     },
@@ -6885,8 +7686,32 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 140,
+          "line": 139,
           "detail": "import { formatTimestamp } from \"../utils/format\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/TeamRosterPage.vue",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/TeamRosterPage.vue",
+          "line": 142,
+          "detail": "import { toStringList } from \"../utils/records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/TeamRosterPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/TeamRosterPage.vue",
+          "line": 143,
+          "detail": "import { queryText } from \"../utils/route-query\";"
         }
       ]
     },
@@ -6897,20 +7722,8 @@
       "evidence": [
         {
           "location": "ui/src/pages/TeamRosterPage.vue",
-          "line": 141,
+          "line": 140,
           "detail": "import { resolveTeamMemberPrimaryLabel } from \"../utils/team-members\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/pages/TopicsPage.vue",
-      "to": "ui/src/api/client.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/pages/TopicsPage.vue",
-          "line": 293,
-          "detail": "import type { ApiError } from \"../api/client\";"
         }
       ]
     },
@@ -6921,17 +7734,17 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 294,
+          "line": 293,
           "detail": "import type { FileEntry } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 295,
+          "line": 294,
           "detail": "import type { Subscriber } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 296,
+          "line": 295,
           "detail": "import type { Topic } from \"../api/types\";"
         }
       ]
@@ -7022,12 +7835,24 @@
     },
     {
       "from": "ui/src/pages/TopicsPage.vue",
-      "to": "ui/src/composables/useIdentityEnrichment.ts",
+      "to": "ui/src/composables/useApiErrorToast.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
           "line": 302,
+          "detail": "import { useApiErrorToast } from \"../composables/useApiErrorToast\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/TopicsPage.vue",
+      "to": "ui/src/composables/useIdentityEnrichment.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/TopicsPage.vue",
+          "line": 301,
           "detail": "import { useIdentityEnrichment } from \"../composables/useIdentityEnrichment\";"
         }
       ]
@@ -7039,7 +7864,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 297,
+          "line": 296,
           "detail": "import { useFilesStore } from \"../stores/files\";"
         }
       ]
@@ -7063,7 +7888,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 298,
+          "line": 297,
           "detail": "import { useSubscribersStore } from \"../stores/subscribers\";"
         }
       ]
@@ -7075,7 +7900,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 300,
+          "line": 299,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
         }
       ]
@@ -7087,7 +7912,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 299,
+          "line": 298,
           "detail": "import { useTopicsStore } from \"../stores/topics\";"
         }
       ]
@@ -7099,7 +7924,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/TopicsPage.vue",
-          "line": 301,
+          "line": 300,
           "detail": "import { useUsersStore } from \"../stores/users\";"
         }
       ]
@@ -7123,20 +7948,8 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 456,
-          "detail": "import { del as deleteRequest, get, post, put } from \"../api/client\";"
-        }
-      ]
-    },
-    {
-      "from": "ui/src/pages/UsersPage.vue",
-      "to": "ui/src/api/client.ts",
-      "kind": "type-import",
-      "evidence": [
-        {
-          "location": "ui/src/pages/UsersPage.vue",
-          "line": 454,
-          "detail": "import type { ApiError } from \"../api/client\";"
+          "line": 455,
+          "detail": "import { get } from \"../api/client\";"
         }
       ]
     },
@@ -7147,8 +7960,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 455,
+          "line": 454,
           "detail": "import { endpoints } from \"../api/endpoints\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/UsersPage.vue",
+      "to": "ui/src/api/teams.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/UsersPage.vue",
+          "line": 456,
+          "detail": "import { deleteTeamMemberRecord, deleteTeamRecord, reconcileTeamMemberClients, saveTeamMemberRecord, saveTeamRecord } from \"../api/teams\";"
         }
       ]
     },
@@ -7159,22 +7984,22 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 457,
+          "line": 476,
           "detail": "import type { MissionRecord } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 458,
+          "line": 477,
           "detail": "import type { RemPeerEntry } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 459,
+          "line": 478,
           "detail": "import type { TeamMemberRecord } from \"../api/types\";"
         },
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 460,
+          "line": 479,
           "detail": "import type { TeamRecord } from \"../api/types\";"
         }
       ]
@@ -7289,6 +8114,18 @@
     },
     {
       "from": "ui/src/pages/UsersPage.vue",
+      "to": "ui/src/composables/useApiErrorToast.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/UsersPage.vue",
+          "line": 463,
+          "detail": "import { useApiErrorToast } from \"../composables/useApiErrorToast\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/UsersPage.vue",
       "to": "ui/src/composables/useIdentityEnrichment.ts",
       "kind": "import",
       "evidence": [
@@ -7318,7 +8155,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 462,
+          "line": 481,
           "detail": "import { useToastStore } from \"../stores/toasts\";"
         }
       ]
@@ -7330,7 +8167,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 461,
+          "line": 480,
           "detail": "import { useUsersStore } from \"../stores/users\";"
         }
       ]
@@ -7342,7 +8179,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 463,
+          "line": 482,
           "detail": "import { formatTimestamp } from \"../utils/format\";"
         }
       ]
@@ -7354,7 +8191,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 465,
+          "line": 484,
           "detail": "import { resolveIdentityLabel, shortHash } from \"../utils/identity\";"
         }
       ]
@@ -7366,8 +8203,44 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 464,
+          "line": 483,
           "detail": "import { clientPresenceTag } from \"../utils/presence\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/UsersPage.vue",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/UsersPage.vue",
+          "line": 464,
+          "detail": "import { toStringList } from \"../utils/records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/UsersPage.vue",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/UsersPage.vue",
+          "line": 465,
+          "detail": "import { queryFlag, queryText } from \"../utils/route-query\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/UsersPage.vue",
+      "to": "ui/src/utils/routing-directory.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/UsersPage.vue",
+          "line": 466,
+          "detail": "import { formatMetadata, parseOptionalNumber, parseRoutingEntries, remPeerCapabilities, remPeerCapabilitiesLabel, remPeerDisplayName, splitCsv, toCsv } from \".."
         }
       ]
     },
@@ -7378,7 +8251,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/UsersPage.vue",
-          "line": 466,
+          "line": 485,
           "detail": "import { resolveTeamMemberPrimaryLabel } from \"../utils/team-members\";"
         }
       ]
@@ -7517,6 +8390,30 @@
     },
     {
       "from": "ui/src/pages/WebMapPage.vue",
+      "to": "ui/src/composables/map/useMapMarkerDrag.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/WebMapPage.vue",
+          "line": 613,
+          "detail": "import { useMapMarkerDrag } from \"../composables/map/useMapMarkerDrag\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/WebMapPage.vue",
+      "to": "ui/src/composables/map/useMapZoneEditor.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/WebMapPage.vue",
+          "line": 614,
+          "detail": "import { useMapZoneVertexEditor } from \"../composables/map/useMapZoneEditor\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/WebMapPage.vue",
       "to": "ui/src/stores/map-settings.ts",
       "kind": "import",
       "evidence": [
@@ -7594,8 +8491,20 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 611,
+          "line": 626,
           "detail": "import type { MissionRaw } from \"../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/WebMapPage.vue",
+      "to": "ui/src/utils/coalesced-refresh.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/WebMapPage.vue",
+          "line": 616,
+          "detail": "import { createCoalescedRefresh } from \"../utils/coalesced-refresh\";"
         }
       ]
     },
@@ -7612,22 +8521,12 @@
         {
           "location": "ui/src/pages/WebMapPage.vue",
           "line": 597,
-          "detail": "import { closePolygonRing } from \"../utils/geometry\";"
-        },
-        {
-          "location": "ui/src/pages/WebMapPage.vue",
-          "line": 598,
           "detail": "import { polygonAreaSquareMeters } from \"../utils/geometry\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 599,
+          "line": 598,
           "detail": "import { polygonCentroid } from \"../utils/geometry\";"
-        },
-        {
-          "location": "ui/src/pages/WebMapPage.vue",
-          "line": 600,
-          "detail": "import { polygonMidpoints } from \"../utils/geometry\";"
         }
       ]
     },
@@ -7650,13 +8549,37 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 605,
+          "line": 620,
           "detail": "import { resolveClusterRadius } from \"../utils/map-cluster\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 606,
+          "line": 621,
           "detail": "import { ICON_PIXEL_RATIO, ICON_RASTER_SIZE, resolveIconSize } from \"../utils/map-cluster\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/WebMapPage.vue",
+      "to": "ui/src/utils/map-geojson.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/WebMapPage.vue",
+          "line": 599,
+          "detail": "import { buildDraftZoneFeatureCollection as createDraftZoneFeatureCollection, buildOperatorFeatureCollection as createOperatorFeatureCollection, buildZoneAreaLa"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/pages/WebMapPage.vue",
+      "to": "ui/src/utils/map-marker-icons.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/pages/WebMapPage.vue",
+          "line": 607,
+          "detail": "import { buildMarkerIconUrl, rasterizeSvgOrImage, svgToDataUrl, svgToUiIconDataUrl } from \"../utils/map-marker-icons\";"
         }
       ]
     },
@@ -7667,22 +8590,22 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 601,
+          "line": 615,
           "detail": "import { buildMarkerSymbolKey } from \"../utils/markers\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 602,
+          "line": 617,
           "detail": "import { defaultMarkerName } from \"../utils/markers\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 603,
+          "line": 618,
           "detail": "import { getMarkerSymbol } from \"../utils/markers\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 604,
+          "line": 619,
           "detail": "import { markerSymbols } from \"../utils/markers\";"
         }
       ]
@@ -7694,7 +8617,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 607,
+          "line": 622,
           "detail": "import { loadMdiSvg } from \"../utils/mdi-icons\";"
         }
       ]
@@ -7706,12 +8629,12 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 608,
+          "line": 623,
           "detail": "import { buildTelemetryIconId } from \"../utils/telemetry-icons\";"
         },
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 609,
+          "line": 624,
           "detail": "import { resolveTelemetryIconValue } from \"../utils/telemetry-icons\";"
         }
       ]
@@ -7723,7 +8646,7 @@
       "evidence": [
         {
           "location": "ui/src/pages/WebMapPage.vue",
-          "line": 610,
+          "line": 625,
           "detail": "import type { TelemetryMarker } from \"../utils/telemetry\";"
         }
       ]
@@ -8306,13 +9229,13 @@
     },
     {
       "from": "ui/src/stores/app.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/app.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -8377,6 +9300,78 @@
       ]
     },
     {
+      "from": "ui/src/stores/backend-scope.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/backend-scope.ts",
+          "line": 2,
+          "detail": "import { useConnectionStore } from \"./connection\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat-window.spec.ts",
+      "to": "ui/src/config/chat-retention.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat-window.spec.ts",
+          "line": 4,
+          "detail": "import { resolveChatRetention } from \"../config/chat-retention\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat-window.spec.ts",
+      "to": "ui/src/stores/chat-window.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat-window.spec.ts",
+          "line": 2,
+          "detail": "import { ChatWindow, estimateMessageBytes } from \"./chat-window\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat-window.ts",
+      "to": "ui/src/api/chat.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat-window.ts",
+          "line": 2,
+          "detail": "import { conversationKey, conversationOf, type Conversation } from \"../api/chat\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat-window.ts",
+      "to": "ui/src/api/types.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat-window.ts",
+          "line": 1,
+          "detail": "import type { ChatMessage } from \"../api/types\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat-window.ts",
+      "to": "ui/src/config/chat-retention.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat-window.ts",
+          "line": 3,
+          "detail": "import type { ChatRetentionConfig } from \"../config/chat-retention\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/stores/chat.spec.ts",
       "to": "ui/src/api/client.ts",
       "kind": "test-import",
@@ -8385,6 +9380,11 @@
           "location": "ui/src/stores/chat.spec.ts",
           "line": 10,
           "detail": "import { get } from \"../api/client\";"
+        },
+        {
+          "location": "ui/src/stores/chat.spec.ts",
+          "line": 83,
+          "detail": "import { post } from \"../api/client\";"
         }
       ]
     },
@@ -8401,18 +9401,37 @@
       ]
     },
     {
+      "from": "ui/src/stores/chat.spec.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat.spec.ts",
+          "line": 82,
+          "detail": "import { useConnectionStore } from \"./connection\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat.ts",
+      "to": "ui/src/api/chat.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 5,
+          "detail": "import { decodeAttachment, fetchChatPage, postChat, type Conversation, type SendChat } from \"../api/chat\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/stores/chat.ts",
       "to": "ui/src/api/client.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/chat.ts",
-          "line": 5,
-          "detail": "import { get } from \"../api/client\";"
-        },
-        {
-          "location": "ui/src/stores/chat.ts",
-          "line": 6,
+          "line": 3,
           "detail": "import { post } from \"../api/client\";"
         }
       ]
@@ -8436,37 +9455,44 @@
       "evidence": [
         {
           "location": "ui/src/stores/chat.ts",
-          "line": 7,
-          "detail": "import type { ChatAttachment } from \"../api/types\";"
-        },
-        {
-          "location": "ui/src/stores/chat.ts",
-          "line": 8,
+          "line": 6,
           "detail": "import type { ChatMessage } from \"../api/types\";"
         }
       ]
     },
     {
       "from": "ui/src/stores/chat.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/config/chat-retention.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/chat.ts",
-          "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "line": 7,
+          "detail": "import { resolveChatRetention } from \"../config/chat-retention\";"
         }
       ]
     },
     {
       "from": "ui/src/stores/chat.ts",
-      "to": "ui/src/utils/api-list.ts",
+      "to": "ui/src/stores/chat-window.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/chat.ts",
           "line": 9,
-          "detail": "import { unwrapApiList } from \"../utils/api-list\";"
+          "detail": "import { ChatWindow } from \"./chat-window\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/chat.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/chat.ts",
+          "line": 8,
+          "detail": "import { useConnectionStore } from \"./connection\";"
         }
       ]
     },
@@ -8518,13 +9544,13 @@
     },
     {
       "from": "ui/src/stores/config.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/config.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -8542,17 +9568,29 @@
     },
     {
       "from": "ui/src/stores/connection.ts",
-      "to": "ui/src/utils/storage.ts",
+      "to": "ui/src/api/transport-context.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/connection.ts",
           "line": 4,
+          "detail": "import { registerTransportContextProvider } from \"../api/transport-context\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/stores/connection.ts",
+      "to": "ui/src/utils/storage.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/stores/connection.ts",
+          "line": 5,
           "detail": "import { loadJson } from \"../utils/storage\";"
         },
         {
           "location": "ui/src/stores/connection.ts",
-          "line": 5,
+          "line": 6,
           "detail": "import { saveJson } from \"../utils/storage\";"
         }
       ]
@@ -8564,7 +9602,7 @@
       "evidence": [
         {
           "location": "ui/src/stores/connection.ts",
-          "line": 6,
+          "line": 7,
           "detail": "import { isLoopbackHost, assertSecureTransport } from \"../utils/transport-security\";"
         }
       ]
@@ -8631,13 +9669,13 @@
     },
     {
       "from": "ui/src/stores/dashboard.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/dashboard.ts",
           "line": 3,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -8761,13 +9799,13 @@
     },
     {
       "from": "ui/src/stores/files.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/files.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -8906,13 +9944,13 @@
     },
     {
       "from": "ui/src/stores/markers.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/markers.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9005,13 +10043,13 @@
     },
     {
       "from": "ui/src/stores/missionWorkspace.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/missionWorkspace.ts",
           "line": 4,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9123,13 +10161,13 @@
     },
     {
       "from": "ui/src/stores/reticulum-config.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/reticulum-config.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9224,13 +10262,13 @@
     },
     {
       "from": "ui/src/stores/reticulum-discovery.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/reticulum-discovery.ts",
           "line": 3,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9260,13 +10298,13 @@
     },
     {
       "from": "ui/src/stores/sensors.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/sensors.ts",
           "line": 3,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9323,13 +10361,13 @@
     },
     {
       "from": "ui/src/stores/subscribers.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/subscribers.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9371,13 +10409,13 @@
     },
     {
       "from": "ui/src/stores/telemetry.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/telemetry.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9470,13 +10508,13 @@
     },
     {
       "from": "ui/src/stores/topics.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/topics.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9569,13 +10607,13 @@
     },
     {
       "from": "ui/src/stores/users.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/users.ts",
           "line": 3,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
         }
       ]
     },
@@ -9661,13 +10699,85 @@
     },
     {
       "from": "ui/src/stores/zones.ts",
-      "to": "ui/src/composables/useBackendScope.ts",
+      "to": "ui/src/stores/backend-scope.ts",
       "kind": "import",
       "evidence": [
         {
           "location": "ui/src/stores/zones.ts",
           "line": 2,
-          "detail": "import { useBackendScope } from \"../composables/useBackendScope\";"
+          "detail": "import { useBackendScope } from \"./backend-scope\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/api-errors.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/api-errors.ts",
+          "line": 1,
+          "detail": "import { asRecord } from \"./records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/api-list.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/api-list.ts",
+          "line": 1,
+          "detail": "import { isRecord } from \"./records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/checklist-presentation.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/checklist-presentation.ts",
+          "line": 1,
+          "detail": "import type { ChecklistCellRaw, ChecklistColumnRaw, ChecklistRaw, ChecklistTaskRaw, ChecklistTemplateOption, ChecklistTemplateSourceType, TemplateRaw } from \".."
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/checklist-utils.spec.ts",
+      "to": "ui/src/utils/checklist-csv.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/checklist-utils.spec.ts",
+          "line": 2,
+          "detail": "import { escapeCsvCell, isCsvFilename, normalizeCsvRows, parseCsvRows, parseUploadedCsvBytes, serializeCsvRows } from \"./checklist-csv\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/checklist-utils.spec.ts",
+      "to": "ui/src/utils/checklist-presentation.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/checklist-utils.spec.ts",
+          "line": 10,
+          "detail": "import { buildChecklistDetailColumns, buildChecklistDetailRows, buildChecklistTemplateSelectionKey, checklistOriginLabel, collectChecklistTemplateOptions, forma"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/coalesced-refresh.spec.ts",
+      "to": "ui/src/utils/coalesced-refresh.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/coalesced-refresh.spec.ts",
+          "line": 2,
+          "detail": "import { createCoalescedRefresh } from \"./coalesced-refresh\";"
         }
       ]
     },
@@ -9704,6 +10814,18 @@
           "location": "ui/src/utils/event-feed.ts",
           "line": 1,
           "detail": "import type { ClientEntry, EventEntry, IdentityEntry, RemPeerEntry, TeamMemberRecord } from \"../types/api\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/event-feed.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/event-feed.ts",
+          "line": 2,
+          "detail": "import { toStringList } from \"./records\";"
         }
       ]
     },
@@ -9752,6 +10874,66 @@
           "location": "ui/src/utils/event-presentation.ts",
           "line": 2,
           "detail": "import { isIdentityMetadataKey, resolveEventFeedMessage } from \"./event-feed\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/map-geojson.ts",
+      "to": "ui/src/utils/geometry.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/map-geojson.ts",
+          "line": 1,
+          "detail": "import { closePolygonRing, formatAreaLabel, polygonAreaSquareMeters, polygonCentroid, polygonMidpoints, type GeoPoint } from \"./geometry\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/map-geojson.ts",
+      "to": "ui/src/utils/markers.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/map-geojson.ts",
+          "line": 9,
+          "detail": "import { buildMarkerSymbolKey, getMarkerSymbol } from \"./markers\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/map-geojson.ts",
+      "to": "ui/src/utils/telemetry-icons.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/map-geojson.ts",
+          "line": 10,
+          "detail": "import { buildTelemetryIconId, resolveTelemetryIconValue } from \"./telemetry-icons\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/map-utils.spec.ts",
+      "to": "ui/src/utils/map-geojson.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/map-utils.spec.ts",
+          "line": 2,
+          "detail": "import { buildDraftZoneFeatureCollection, buildZoneAreaLabelFeatureCollection, buildZoneFeatureCollection, buildZoneHandleFeatureCollection, buildZoneMidpointFe"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/map-utils.spec.ts",
+      "to": "ui/src/utils/map-marker-icons.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/map-utils.spec.ts",
+          "line": 9,
+          "detail": "import { buildMarkerIconUrl, normalizeIconColor, svgToUiIconDataUrl } from \"./map-marker-icons\";"
         }
       ]
     },
@@ -9812,6 +10994,114 @@
           "location": "ui/src/utils/mecp-display.spec.ts",
           "line": 3,
           "detail": "import { normalizeMecpDisplay } from \"./mecp-display\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/mission-formatting.spec.ts",
+      "to": "ui/src/utils/mission-formatting.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/mission-formatting.spec.ts",
+          "line": 2,
+          "detail": "import { formatCountdownSegment, formatDomainEventMessage, fromDatetimeLocalValue, joinCommaSeparated, resolveTeamMemberIdentity, splitCommaSeparated, toAuditTy"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/mission-formatting.ts",
+      "to": "ui/src/types/missions/raw.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/mission-formatting.ts",
+          "line": 1,
+          "detail": "import type { ChecklistColumnRaw, DomainEventRaw, TeamMemberRaw } from \"../types/missions/raw\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/mission-formatting.ts",
+      "to": "ui/src/utils/checklist-presentation.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/mission-formatting.ts",
+          "line": 3,
+          "detail": "import { toSortedChecklistColumns } from \"./checklist-presentation\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/mission-formatting.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/mission-formatting.ts",
+          "line": 2,
+          "detail": "import { asRecord, toStringList } from \"./records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/records-and-errors.spec.ts",
+      "to": "ui/src/utils/api-errors.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/records-and-errors.spec.ts",
+          "line": 4,
+          "detail": "import { extractErrorDetail, resolveApiErrorToast } from \"./api-errors\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/records-and-errors.spec.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/records-and-errors.spec.ts",
+          "line": 2,
+          "detail": "import { asRecord, isRecord, toStringList } from \"./records\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/records-and-errors.spec.ts",
+      "to": "ui/src/utils/route-query.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/records-and-errors.spec.ts",
+          "line": 3,
+          "detail": "import { queryFlag, queryText } from \"./route-query\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/reticulum-config-editor.ts",
+      "to": "ui/src/utils/reticulum-config.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/reticulum-config-editor.ts",
+          "line": 1,
+          "detail": "import { getEntryValue, parseBool, parseConfigList, removeEntry, serializeConfigList, setEntryValue, type KeyValueItem, type ReticulumInterfaceConfig } from \"./"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/reticulum-config-editor.ts",
+      "to": "ui/src/utils/reticulum-interface-schema.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/reticulum-config-editor.ts",
+          "line": 11,
+          "detail": "import type { ReticulumFieldDefinition } from \"./reticulum-interface-schema\";"
         }
       ]
     },
@@ -9879,6 +11169,54 @@
       ]
     },
     {
+      "from": "ui/src/utils/routing-directory.spec.ts",
+      "to": "ui/src/utils/routing-directory.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/routing-directory.spec.ts",
+          "line": 2,
+          "detail": "import { formatMetadata, parseOptionalNumber, parseRoutingEntries, remPeerCapabilitiesLabel, remPeerDisplayName, splitCsv, toCsv } from \"./routing-directory\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/routing-directory.ts",
+      "to": "ui/src/types/api.ts",
+      "kind": "type-import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/routing-directory.ts",
+          "line": 1,
+          "detail": "import type { RemPeerEntry } from \"../types/api\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/routing-directory.ts",
+      "to": "ui/src/utils/identity.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/routing-directory.ts",
+          "line": 2,
+          "detail": "import { resolveIdentityLabel } from \"./identity\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/src/utils/routing-directory.ts",
+      "to": "ui/src/utils/records.ts",
+      "kind": "import",
+      "evidence": [
+        {
+          "location": "ui/src/utils/routing-directory.ts",
+          "line": 3,
+          "detail": "import { toStringList } from \"./records\";"
+        }
+      ]
+    },
+    {
       "from": "ui/src/utils/telemetry-icons.ts",
       "to": "ui/src/types/api.ts",
       "kind": "type-import",
@@ -9940,6 +11278,18 @@
     },
     {
       "from": "ui/tests/chat-page.test.ts",
+      "to": "ui/src/api/chat.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/tests/chat-page.test.ts",
+          "line": 5,
+          "detail": "import { conversationKey, conversationOf, decodeChatMessage, type Conversation } from \"../src/api/chat\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/tests/chat-page.test.ts",
       "to": "ui/src/api/ws.ts",
       "kind": "test-type-import",
       "evidence": [
@@ -9957,7 +11307,7 @@
       "evidence": [
         {
           "location": "ui/tests/chat-page.test.ts",
-          "line": 5,
+          "line": 6,
           "detail": "import ChatPage from \"../src/pages/ChatPage.vue\";"
         }
       ]
@@ -9969,8 +11319,20 @@
       "evidence": [
         {
           "location": "ui/tests/chat-page.test.ts",
-          "line": 6,
+          "line": 8,
           "detail": "import { useChatStore } from \"../src/stores/chat\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/tests/chat-page.test.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/tests/chat-page.test.ts",
+          "line": 7,
+          "detail": "import { useConnectionStore } from \"../src/stores/connection\";"
         }
       ]
     },
@@ -10601,8 +11963,20 @@
       "evidence": [
         {
           "location": "ui/tests/ws-client.test.ts",
-          "line": 3,
+          "line": 4,
           "detail": "import { WsClient } from \"../src/api/ws\";"
+        }
+      ]
+    },
+    {
+      "from": "ui/tests/ws-client.test.ts",
+      "to": "ui/src/stores/connection.ts",
+      "kind": "test-import",
+      "evidence": [
+        {
+          "location": "ui/tests/ws-client.test.ts",
+          "line": 3,
+          "detail": "import \"../src/stores/connection\";"
         }
       ]
     },

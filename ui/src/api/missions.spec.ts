@@ -18,22 +18,24 @@ describe("reconcileMissionZones", () => {
     delMock.mockReset();
   });
 
-  it("links added zones, unlinks removed zones, and skips unchanged ones", async () => {
-    putMock.mockResolvedValue({});
-    delMock.mockResolvedValue({});
+  it("uses atomic PUT /zones when supported by the backend", async () => {
+    putMock.mockResolvedValueOnce({ uid: "m-1", zones: ["z-keep", "z-new"] });
 
     const result = await reconcileMissionZones("m-1", ["z-keep", "z-old"], ["z-keep", "z-new"]);
 
     expect(putMock).toHaveBeenCalledTimes(1);
-    expect(putMock).toHaveBeenCalledWith(expect.stringContaining("/m-1/zones/z-new"));
-    expect(delMock).toHaveBeenCalledTimes(1);
-    expect(delMock).toHaveBeenCalledWith(expect.stringContaining("/m-1/zones/z-old"));
+    expect(putMock).toHaveBeenCalledWith("/api/r3akt/missions/m-1/zones", {
+      zone_ids: ["z-keep", "z-new"]
+    });
+    expect(delMock).not.toHaveBeenCalled();
     expect(result.failures).toEqual([]);
     expect(new Set(result.appliedZoneIds)).toEqual(new Set(["z-keep", "z-new"]));
   });
 
-  it("reconciles partial failures accurately without claiming unapplied changes succeeded", async () => {
-    putMock.mockResolvedValueOnce({});
+  it("falls back to legacy per-zone partial failure reconciliation on 405", async () => {
+    putMock
+      .mockRejectedValueOnce(Object.assign(new Error("Method Not Allowed"), { status: 405 }))
+      .mockResolvedValueOnce({});
     delMock.mockRejectedValueOnce(new Error("unlink failed"));
 
     const result = await reconcileMissionZones("m-1", ["z-old"], ["z-new"]);

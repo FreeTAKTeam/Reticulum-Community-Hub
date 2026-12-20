@@ -14,6 +14,19 @@ export const saveTeamMemberRecord = (payload: Record<string, unknown>): Promise<
 export const deleteTeamMemberRecord = (teamMemberUid: string): Promise<TeamMemberRecord> =>
   deleteRequest<TeamMemberRecord>(`${endpoints.r3aktTeamMembers}/${encodeURIComponent(teamMemberUid)}`);
 
+export const replaceTeamMemberClients = (
+  teamMemberUid: string,
+  clientIdentities: string[]
+): Promise<TeamMemberRecord> =>
+  put<TeamMemberRecord>(`${endpoints.r3aktTeamMembers}/${encodeURIComponent(teamMemberUid)}/clients`, {
+    client_identities: clientIdentities
+  });
+
+const isUnsupportedBatchEndpoint = (error: unknown): boolean => {
+  const status = (error as { status?: number } | null)?.status;
+  return status === 405;
+};
+
 export const reconcileTeamMemberClients = async (
   teamMemberUid: string,
   targetClientIdentities: string[],
@@ -21,10 +34,23 @@ export const reconcileTeamMemberClients = async (
 ): Promise<void> => {
   const normalize = (value: string) => value.trim().toLowerCase();
   const desired = new Set(targetClientIdentities.map(normalize).filter((item) => item.length > 0));
+  const desiredList = [...desired];
   const current = new Set(currentClients.map(normalize).filter((item) => item.length > 0));
 
-  const toAdd = [...desired].filter((item) => !current.has(item));
+  const toAdd = desiredList.filter((item) => !current.has(item));
   const toRemove = [...current].filter((item) => !desired.has(item));
+  if (toAdd.length === 0 && toRemove.length === 0) {
+    return;
+  }
+
+  try {
+    await replaceTeamMemberClients(teamMemberUid, desiredList);
+    return;
+  } catch (error) {
+    if (!isUnsupportedBatchEndpoint(error)) {
+      throw error;
+    }
+  }
 
   const linkPath = (clientIdentity: string) =>
     `${endpoints.r3aktTeamMembers}/${encodeURIComponent(teamMemberUid)}/clients/${encodeURIComponent(clientIdentity)}`;
