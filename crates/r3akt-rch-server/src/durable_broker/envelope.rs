@@ -128,15 +128,7 @@ fn apply_envelope_payload(
             }
             for message in generated {
                 let mut message = OutboundMessageRecord::from(message);
-                if let Some(topic) = message.topic_id.clone()
-                    && let Some(metadata) = message.delivery_metadata.as_object_mut()
-                {
-                    let fields = metadata.entry("lxmf_fields").or_insert_with(|| json!({}));
-                    if let Some(fields) = fields.as_object_mut() {
-                        fields.insert("TopicID".into(), json!(topic));
-                        fields.insert("SenderID".into(), json!(envelope.source.as_str()));
-                    }
-                }
+                outgoing::label_topic_relay(&mut message, envelope);
                 message.message_id = sha256_lower_hex(
                     serde_json::to_vec(&("inbound-command", &source, &logical))
                         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -420,13 +412,7 @@ fn apply_envelope_payload(
                     client.nickname.as_deref(),
                     envelope.source.as_str(),
                 );
-                // Topic subscribers learn the channel and original sender from fields;
-                // the "nick > body" text stays for clients that ignore them.
-                let labels = if envelope.topic.as_str() == "direct" {
-                    json!({})
-                } else {
-                    json!({"TopicID": envelope.topic.as_str(), "SenderID": envelope.source.as_str()})
-                };
+                let labels = outgoing::topic_relay_labels(envelope);
                 let mut fields = labels.clone();
                 if !message.attachments.is_empty() {
                     fields[LXMF_FIELD_ATTACHMENTS_PUBLIC_KEY.to_string()] = message.attachments.iter().map(|a|json!({"name":a.name,"data":format!("base64:{}",BASE64_STANDARD.encode(&a.data))})).collect::<Vec<_>>().into();

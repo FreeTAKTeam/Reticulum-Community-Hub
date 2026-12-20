@@ -5035,27 +5035,7 @@ impl RchCore {
                     }),
                 )))
             }
-            "UnsubscribeTopic" | "topic.unsubscribe" => {
-                let topic_id = Self::topic_id_arg(&command.args)?;
-                let subscriber_id =
-                    normalize_subscriber_node_id(Some(&command.source.rns_identity)).ok_or_else(
-                        || RchCoreError::InvalidPayload("sender identity is required".to_string()),
-                    )?;
-                let subscriber = self
-                    .subscribers
-                    .remove(&(subscriber_id, topic_id))
-                    .ok_or(RchCoreError::TopicNotFound)?;
-                Ok(Some(Self::event(
-                    "mission.topic.unsubscribed",
-                    command,
-                    json!({
-                        "topic_id": subscriber.topic_id,
-                        "TopicID": subscriber.topic_id,
-                        "subscriber_id": subscriber.node_id,
-                        "Destination": subscriber.node_id,
-                    }),
-                )))
-            }
+            "UnsubscribeTopic" | "topic.unsubscribe" => self.unsubscribe_sender(command).map(Some),
             "topic.subscriber.patch" => {
                 let subscriber = self.patch_subscriber_from_args(&command.args)?;
                 Ok(Some(Self::event(
@@ -8922,12 +8902,6 @@ impl RchCore {
         Ok(topic)
     }
 
-    fn topic_id_arg(args: &Value) -> Result<String, RchCoreError> {
-        let topic_id = required_text(args, &["topic_id", "TopicID", "topic_path", "TopicPath"])?;
-        normalize_topic_id(Some(&topic_id))
-            .ok_or_else(|| RchCoreError::InvalidPayload("TopicID is required".to_string()))
-    }
-
     fn subscription_from_args(
         command: &MissionCommandEnvelope,
         args: &Value,
@@ -9041,39 +9015,6 @@ impl RchCore {
         self.subscribers.remove(&existing_key);
         self.subscribers.insert(updated_key, subscriber.clone());
         Ok(subscriber)
-    }
-
-    fn delete_subscriber_from_args(
-        &mut self,
-        args: &Value,
-    ) -> Result<SubscriberRecord, RchCoreError> {
-        let subscriber_id = required_text(args, &["subscriber_id", "SubscriberID", "id", "ID"])?;
-        let subscriber_id = normalize_subscriber_node_id(Some(&subscriber_id))
-            .ok_or_else(|| RchCoreError::InvalidPayload("SubscriberID is required".to_string()))?;
-        // Without TopicID only an unambiguous single subscription may be removed.
-        let topic_id =
-            match optional_text(args, &["topic_id", "TopicID", "topic_path", "TopicPath"]) {
-                Some(topic) => Some(normalize_topic_id(Some(&topic)).ok_or_else(|| {
-                    RchCoreError::InvalidPayload("TopicID is required".to_string())
-                })?),
-                None => None,
-            };
-        let mut keys = self
-            .subscribers
-            .keys()
-            .filter(|(node_id, topic)| {
-                node_id == &subscriber_id && topic_id.as_ref().is_none_or(|t| t == topic)
-            })
-            .cloned();
-        let key = keys.next().ok_or(RchCoreError::TopicNotFound)?;
-        if keys.next().is_some() {
-            return Err(RchCoreError::InvalidPayload(
-                "TopicID is required: subscriber has several subscriptions".to_string(),
-            ));
-        }
-        self.subscribers
-            .remove(&key)
-            .ok_or(RchCoreError::TopicNotFound)
     }
 
     fn record_message(
@@ -13482,70 +13423,6 @@ mod tests {
     }
 
     #[test]
-    fn subscriber_delete_and_self_unsubscribe_respect_topic_id() {
-        let mut core = RchCore::new();
-        for topic in ["alerts", "ops"] {
-            core.handle_command(&command(
-                "topic.create",
-                json!({ "topic_id": topic, "topic_path": topic, "topic_name": topic }),
-            ));
-            core.handle_command(&command(
-                "topic.subscribe",
-                json!({ "topic_id": topic, "destination": "dest-9" }),
-            ));
-            core.handle_command(&command("topic.subscribe", json!({ "topic_id": topic })));
-        }
-
-        // Several subscriptions and no TopicID: refuse instead of guessing.
-        let ambiguous = core.handle_mission_sync_command(&command(
-            "topic.subscriber.delete",
-            json!({ "subscriber_id": "dest-9" }),
-        ));
-        assert_eq!(
-            ambiguous[1].results_field().expect("rejected")["status"],
-            "rejected"
-        );
-        let deleted = core.handle_mission_sync_command(&command(
-            "topic.subscriber.delete",
-            json!({ "subscriber_id": "dest-9", "TopicID": "ops" }),
-        ));
-        assert_eq!(
-            deleted[1].results_field().expect("result")["result"]["TopicID"],
-            "ops"
-        );
-        assert!(
-            core.subscribers("ops")
-                .iter()
-                .all(|s| s.node_id != "dest-9")
-        );
-        assert!(
-            core.subscribers("alerts")
-                .iter()
-                .any(|s| s.node_id == "dest-9")
-        );
-
-        // A member leaves one topic with only the topic.subscribe capability.
-        core.set_authorization_required(true);
-        core.grant_identity_capability("abcdef", "topic.subscribe");
-        let left = core
-            .handle_mission_sync_command(&command("UnsubscribeTopic", json!({ "TopicID": "ops" })));
-        assert_eq!(
-            left[1].event_field().expect("event")["event_type"],
-            "mission.topic.unsubscribed"
-        );
-        assert!(core.subscribers("ops").is_empty());
-        assert_eq!(core.subscribers("alerts").len(), 2);
-        let again = core.handle_mission_sync_command(&command(
-            "topic.unsubscribe",
-            json!({ "TopicID": "ops" }),
-        ));
-        assert_eq!(
-            again[1].results_field().expect("rejected")["reason_code"],
-            "not_found"
-        );
-    }
-
-    #[test]
     fn topic_patch_and_delete_use_python_rch_capabilities() {
         let mut core = RchCore::new();
         core.handle_command(&command(
@@ -16803,6 +16680,7 @@ mod tests {
 
 mod atomic_reconcile;
 mod durable_inbox;
+mod topic_unsubscribe;
 pub use durable_inbox::{
     DurableOutboundIntent, InboxBatch, InboxCheckpoint, InboxEvent, RchConsumerLease,
 };

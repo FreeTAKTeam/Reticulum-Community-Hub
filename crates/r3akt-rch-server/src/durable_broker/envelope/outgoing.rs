@@ -89,3 +89,26 @@ pub(crate) fn rem_log_relay(
         envelope.source.as_str(),
     )
 }
+
+/// Topic subscribers learn the channel and original sender from fields; the
+/// "nick > body" text stays for clients that ignore them.
+pub(crate) fn topic_relay_labels(envelope: &ProtocolEnvelope) -> Value {
+    if envelope.topic.as_str() == "direct" {
+        return json!({});
+    }
+    json!({"TopicID": envelope.topic.as_str(), "SenderID": envelope.source.as_str()})
+}
+
+/// Labels a command-path business message with its own topic and the commanding sender.
+pub(crate) fn label_topic_relay(message: &mut OutboundMessageRecord, envelope: &ProtocolEnvelope) {
+    let (Some(topic), Some(metadata)) =
+        (&message.topic_id, message.delivery_metadata.as_object_mut())
+    else {
+        return;
+    };
+    let fields = metadata.entry("lxmf_fields").or_insert_with(|| json!({}));
+    if let Some(fields) = fields.as_object_mut() {
+        fields.insert("TopicID".into(), json!(topic));
+        fields.insert("SenderID".into(), json!(envelope.source.as_str()));
+    }
+}
