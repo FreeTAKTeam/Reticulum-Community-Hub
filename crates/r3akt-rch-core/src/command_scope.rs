@@ -17,6 +17,7 @@ impl RchCore {
                 | "mission.registry.mission.patch"
                 | "mission.registry.mission.delete"
                 | "mission.registry.mission.parent.set"
+                | "mission.registry.mission.zones.replace"
         ) {
             return optional_text(&command.args, &["mission_uid", "uid"]).map(|uid| vec![uid]);
         }
@@ -34,6 +35,7 @@ impl RchCore {
                 | "mission.registry.team_member.delete"
                 | "mission.registry.team_member.client.link"
                 | "mission.registry.team_member.client.unlink"
+                | "mission.registry.team_member.clients.replace"
         ) {
             return optional_text(&command.args, &["team_member_uid", "uid"])
                 .filter(|uid| self.team_members.contains_key(uid))

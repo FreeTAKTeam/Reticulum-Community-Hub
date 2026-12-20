@@ -242,6 +242,16 @@ impl ReadSet<'_> {
             "zone_id",
             text(a, &["zone_id", "zone_ref"])
         );
+        if let Some(zone_ids) = a.get("zone_ids").and_then(serde_json::Value::as_array) {
+            for zone_id in zone_ids
+                .iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                select!(r, zones, "rch_zones", "zone_id", Some(zone_id));
+            }
+        }
         select!(
             r,
             markers,

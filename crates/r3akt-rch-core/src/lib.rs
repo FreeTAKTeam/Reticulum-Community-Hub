@@ -4753,6 +4753,7 @@ impl RchCore {
             | "mission.registry.mission.parent.set"
             | "mission.registry.mission.zone.link"
             | "mission.registry.mission.zone.unlink"
+            | "mission.registry.mission.zones.replace"
             | "mission.registry.mission.marker.link"
             | "mission.registry.mission.marker.unlink"
             | "mission.registry.mission.rde.set" => self.apply_registry_mission_command(command),
@@ -4778,7 +4779,8 @@ impl RchCore {
             | "mission.registry.team_member.list"
             | "mission.registry.team_member.delete"
             | "mission.registry.team_member.client.link"
-            | "mission.registry.team_member.client.unlink" => {
+            | "mission.registry.team_member.client.unlink"
+            | "mission.registry.team_member.clients.replace" => {
                 self.apply_registry_team_member_command(command)
             }
             "mission.registry.asset.upsert"
@@ -5236,6 +5238,14 @@ impl RchCore {
                     self.mission_value(&mission),
                 )))
             }
+            "mission.registry.mission.zones.replace" => {
+                let mission = self.replace_mission_zones_from_args(&command.args)?;
+                Ok(Some(Self::event(
+                    "mission.registry.mission.zones.replaced",
+                    command,
+                    self.mission_value(&mission),
+                )))
+            }
             "mission.registry.mission.marker.link" | "mission.registry.mission.marker.unlink" => {
                 self.apply_registry_mission_marker_command(command)
             }
@@ -5503,6 +5513,14 @@ impl RchCore {
                 let member = self.unlink_team_member_client_from_args(&command.args)?;
                 Ok(Some(Self::event(
                     "mission.registry.team_member.client.unlinked",
+                    command,
+                    Self::team_member_value(&member),
+                )))
+            }
+            "mission.registry.team_member.clients.replace" => {
+                let member = self.replace_team_member_clients_from_args(&command.args)?;
+                Ok(Some(Self::event(
+                    "mission.registry.team_member.clients.replaced",
                     command,
                     Self::team_member_value(&member),
                 )))
@@ -10056,6 +10074,7 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "mission.registry.mission.parent.set"
             | "mission.registry.mission.zone.link"
             | "mission.registry.mission.zone.unlink"
+            | "mission.registry.mission.zones.replace"
             | "mission.registry.mission.marker.link"
             | "mission.registry.mission.marker.unlink"
             | "mission.registry.mission.rde.set"
@@ -10082,6 +10101,7 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "mission.registry.team_member.delete"
             | "mission.registry.team_member.client.link"
             | "mission.registry.team_member.client.unlink"
+            | "mission.registry.team_member.clients.replace"
             | "mission.registry.asset.upsert"
             | "mission.registry.asset.get"
             | "mission.registry.asset.list"
@@ -10172,16 +10192,17 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         | "mission.marker.patch"
         | "mission.marker.delete" => Some("mission.content.write"),
         "mission.zone.list" => Some("mission.zone.read"),
-        "mission.zone.create" | "mission.zone.patch" => Some("mission.zone.write"),
+        "mission.zone.create"
+        | "mission.zone.patch"
+        | "mission.registry.mission.zone.link"
+        | "mission.registry.mission.zone.unlink"
+        | "mission.registry.mission.zones.replace" => Some("mission.zone.write"),
         "mission.zone.delete" => Some("mission.zone.delete"),
         "mission.registry.mission.upsert"
         | "mission.registry.mission.patch"
         | "mission.registry.mission.delete"
         | "mission.registry.mission.parent.set"
         | "mission.registry.mission.rde.set" => Some("mission.registry.mission.write"),
-        "mission.registry.mission.zone.link" | "mission.registry.mission.zone.unlink" => {
-            Some("mission.zone.write")
-        }
         "mission.registry.mission.marker.link" | "mission.registry.mission.marker.unlink" => {
             Some("mission.content.write")
         }
@@ -10209,6 +10230,7 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         | "mission.registry.team_member.delete"
         | "mission.registry.team_member.client.link"
         | "mission.registry.team_member.client.unlink"
+        | "mission.registry.team_member.clients.replace"
         | "mission.registry.rights.mission_access.assign"
         | "mission.registry.rights.mission_access.revoke" => Some("mission.registry.team.write"),
         "mission.registry.team.get"
@@ -16665,12 +16687,14 @@ mod tests {
         assert_eq!(restored.assignments().len(), 1);
     }
 
+    include!("atomic_reconcile_tests.rs");
     include!("topic_subscription_corrections_tests.rs");
     include!("sqlite_scoped_tests.rs");
     include!("log_entry_delete_tests.rs");
     include!("sqlite_migration_count_tests.rs");
 }
 
+mod atomic_reconcile;
 mod durable_inbox;
 pub use durable_inbox::{
     DurableOutboundIntent, InboxBatch, InboxCheckpoint, InboxEvent, RchConsumerLease,

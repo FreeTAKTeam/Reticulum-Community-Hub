@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref, shallowRef } from "vue";
-import { useBackendScope } from "../composables/useBackendScope";
+import { useBackendScope } from "./backend-scope";
 import { sensorOrigins, type SensorOrigin } from "../api/sensors";
 export const useSensorsStore = defineStore("sensors", () => {
   const origins = shallowRef<SensorOrigin[]>([]);

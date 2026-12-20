@@ -2286,7 +2286,7 @@ fn create_app_router(state: AppState) -> Router {
         )
         .route(
             "/api/r3akt/missions/{mission_uid}/zones",
-            get(list_r3akt_mission_zones),
+            get(list_r3akt_mission_zones).put(atomic_reconcile::replace_r3akt_mission_zones),
         )
         .route(
             "/api/r3akt/missions/{mission_uid}/markers/{marker_id}",
@@ -2350,7 +2350,8 @@ fn create_app_router(state: AppState) -> Router {
         )
         .route(
             "/api/r3akt/team-members/{team_member_uid}/clients",
-            get(list_r3akt_team_member_clients),
+            get(list_r3akt_team_member_clients)
+                .put(atomic_reconcile::replace_r3akt_team_member_clients),
         )
         .route(
             "/api/r3akt/team-members/{team_member_uid}",
@@ -7199,6 +7200,12 @@ fn openapi_document() -> Value {
                     vec![openapi_path_parameter("mission_uid")],
                     "R3aktMissionZonesResponse",
                     "Mission zone identifier list."
+                ),
+                "put": openapi_json_request_response_operation(
+                    vec![openapi_path_parameter("mission_uid")],
+                    "R3aktMissionZonesResponse",
+                    "R3aktMission",
+                    "Mission record with atomically reconciled zone links."
                 )
             },
             "/api/r3akt/missions/{mission_uid}/zones/{zone_id}": {
@@ -7373,6 +7380,12 @@ fn openapi_document() -> Value {
                     vec![openapi_path_parameter("team_member_uid")],
                     "R3aktClientIdentitiesResponse",
                     "Team member client identity list."
+                ),
+                "put": openapi_json_request_response_operation(
+                    vec![openapi_path_parameter("team_member_uid")],
+                    "R3aktClientIdentitiesResponse",
+                    "R3aktTeamMember",
+                    "Team member record with atomically reconciled client identities."
                 )
             },
             "/api/r3akt/team-members/{team_member_uid}/clients/{client_identity}": {
@@ -9062,6 +9075,7 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "mission.registry.mission.parent.set",
     "mission.registry.mission.zone.link",
     "mission.registry.mission.zone.unlink",
+    "mission.registry.mission.zones.replace",
     "mission.registry.mission.marker.link",
     "mission.registry.mission.marker.unlink",
     "mission.registry.mission.rde.set",
@@ -9088,6 +9102,7 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "mission.registry.team_member.delete",
     "mission.registry.team_member.client.link",
     "mission.registry.team_member.client.unlink",
+    "mission.registry.team_member.clients.replace",
     "mission.registry.asset.upsert",
     "mission.registry.asset.get",
     "mission.registry.asset.list",
@@ -23188,6 +23203,7 @@ mod tests {
             ("/api/r3akt/missions/{mission_uid}/rde", "get"),
             ("/api/r3akt/missions/{mission_uid}/rde", "put"),
             ("/api/r3akt/missions/{mission_uid}/zones", "get"),
+            ("/api/r3akt/missions/{mission_uid}/zones", "put"),
             (
                 "/api/r3akt/missions/{mission_uid}/zones/{zone_id}",
                 "delete",
@@ -23213,6 +23229,7 @@ mod tests {
             ("/api/r3akt/team-members/{team_member_uid}", "delete"),
             ("/api/r3akt/team-members/{team_member_uid}", "get"),
             ("/api/r3akt/team-members/{team_member_uid}/clients", "get"),
+            ("/api/r3akt/team-members/{team_member_uid}/clients", "put"),
             (
                 "/api/r3akt/team-members/{team_member_uid}/clients/{client_identity}",
                 "delete",
@@ -39051,5 +39068,8 @@ mod tests {
         let _cleanup = std::fs::remove_dir_all(test_dir);
     }
 
+    include!("atomic_reconcile_tests.rs");
     include!("topic_diagnostics_tests.rs");
 }
+
+mod atomic_reconcile;
