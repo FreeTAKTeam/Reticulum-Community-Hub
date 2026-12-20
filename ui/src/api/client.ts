@@ -1,4 +1,4 @@
-import { useConnectionStore } from "../stores/connection";
+import { getTransportContext } from "./transport-context";
 import { mockFetch } from "./mock";
 import { assertSecureTransport } from "../utils/transport-security";
 import { endpoints } from "./endpoints";
@@ -26,7 +26,7 @@ const errorMessageFromBody = (body: unknown, fallback: string) => {
   return typeof body === "string" && body.trim() ? body : fallback;
 };
 const assertCurrent = (identity: string) => {
-  if (identity !== useConnectionStore().requestIdentity) {
+  if (identity !== getTransportContext().requestIdentity) {
     throw new DOMException("Connection settings changed", "AbortError");
   }
 };
@@ -74,7 +74,7 @@ const readText = async (response: Response, signal: AbortSignal, identity: strin
   return chunks.map((chunk) => decoder.decode(chunk, { stream: true })).join("") + decoder.decode();
 };
 const buildHeaders = (body: unknown): Record<string, string> => {
-  const connection = useConnectionStore();
+  const connection = getTransportContext();
   const headers: Record<string, string> = {};
   if (connection.authHeader) { headers.Authorization = connection.authHeader; }
   if ((connection.authMode === "apiKey" || connection.authMode === "both") && connection.apiKey) {
@@ -101,7 +101,7 @@ const delay = async (ms: number, signal: AbortSignal) => {
   finally { window.clearTimeout(timer); }
 };
 const requestRaw = async (path: string, options: RequestOptions & { signal: AbortSignal }, identity: string): Promise<Response> => {
-  const connection = useConnectionStore();
+  const connection = getTransportContext();
   const url = connection.resolveUrl(path);
   assertSecureTransport(url, "http");
   if (!options.skipAuthValidation && connection.isRemoteTarget && !connection.hasValidAuthConfig()) {
@@ -160,7 +160,7 @@ const requestRaw = async (path: string, options: RequestOptions & { signal: Abor
   }
 };
 export const request = async <T>(path: string, options: RequestOptions = {}): Promise<T> => {
-  const identity = useConnectionStore().requestIdentity;
+  const identity = getTransportContext().requestIdentity;
   return withRequestOwner(options, async (owned) => {
     const response = await requestRaw(path, owned, identity);
     const text = await readText(response, owned.signal, identity);
@@ -170,7 +170,7 @@ export const request = async <T>(path: string, options: RequestOptions = {}): Pr
   });
 };
 export const getBlob = async (path: string, options: RequestOptions = {}): Promise<Blob> => {
-  const identity = useConnectionStore().requestIdentity;
+  const identity = getTransportContext().requestIdentity;
   return withRequestOwner(options, async (owned) => {
     const response = await requestRaw(path, owned, identity);
     return new Blob(await readBody(response, owned.signal, identity), { type: response.headers.get("content-type") ?? "application/octet-stream" });

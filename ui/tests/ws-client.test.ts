@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import "../src/stores/connection";
 import { WsClient } from "../src/api/ws";
 
 class MockWebSocket {

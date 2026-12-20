@@ -1,5 +1,5 @@
 import { mockStatusPayload, mockSystemEvent, mockTelemetryEntry } from "./mock";
-import { useConnectionStore } from "../stores/connection";
+import { getTransportContext } from "./transport-context";
 import { assertSecureTransport } from "../utils/transport-security";
 
 export interface WsMessage<T = unknown> {
@@ -26,7 +26,7 @@ export class WsClient {
   private readonly useMock = import.meta.env.VITE_RTH_MOCK === "true";
 
   constructor(path: string, handler: WsHandler, onOpen?: () => void) {
-    const connectionStore = useConnectionStore();
+    const connectionStore = getTransportContext();
     this.path = path;
     this.url = connectionStore.resolveWsUrl(path);
     this.handler = handler;
@@ -43,7 +43,7 @@ export class WsClient {
     }
     this.clearReconnectTimer();
     this.shouldReconnect = true;
-    const connection = useConnectionStore();
+    const connection = getTransportContext();
     this.url = connection.resolveWsUrl(this.path);
     try {
       assertSecureTransport(this.url, "websocket");
@@ -112,7 +112,7 @@ export class WsClient {
       return;
     }
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      if (this.socketIdentity !== useConnectionStore().requestIdentity) { this.close(); return; }
+      if (this.socketIdentity !== getTransportContext().requestIdentity) { this.close(); return; }
       this.socket.send(JSON.stringify(message));
     }
   }
@@ -131,7 +131,7 @@ export class WsClient {
   }
 
   private sendAuth(): void {
-    const connectionStore = useConnectionStore();
+    const connectionStore = getTransportContext();
     this.send({
       type: "auth",
       ts: new Date().toISOString(),
@@ -169,7 +169,7 @@ export class WsClient {
     if (this.registered) {
       return;
     }
-    const connectionStore = useConnectionStore();
+    const connectionStore = getTransportContext();
     connectionStore.registerWsConnection();
     this.registered = true;
   }
@@ -178,7 +178,7 @@ export class WsClient {
     if (!this.registered) {
       return;
     }
-    const connectionStore = useConnectionStore();
+    const connectionStore = getTransportContext();
     connectionStore.unregisterWsConnection();
     this.registered = false;
   }

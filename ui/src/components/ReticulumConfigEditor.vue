@@ -590,14 +590,23 @@ import {
   createInterfaceId,
   getEntryValue,
   parseBool,
-  parseConfigList,
   parseReticulumInterfaceConfigEntry,
   removeEntry,
-  serializeConfigList,
   setEntryValue,
   type KeyValueItem,
   type ReticulumInterfaceConfig,
 } from "../utils/reticulum-config";
+import {
+  createEmptySubinterfaceRow,
+  filterExtras,
+  formatFieldTextValue,
+  mergeExtras,
+  parseSubinterfaceRows,
+  resolveInterfaceFieldValue,
+  setInterfaceFieldValue,
+  setSectionFieldValue,
+  type SubinterfaceRow,
+} from "../utils/reticulum-config-editor";
 import { validateReticulumConfigState } from "../utils/reticulum-config-validation";
 import {
   DEFAULT_INTERFACE_TYPE,
@@ -607,20 +616,6 @@ import {
   type ReticulumFieldDefinition,
 } from "../utils/reticulum-interface-schema";
 import type { ReticulumDiscoveredInterfaceEntry } from "../api/types";
-
-type SubinterfaceRow = {
-  vport: string;
-  frequency: string;
-  bandwidth: string;
-  txpower: string;
-  spreadingfactor: string;
-  codingrate: string;
-  flow_control: boolean;
-  airtime_limit_short: string;
-  airtime_limit_long: string;
-  outgoing: boolean;
-  enabled: boolean;
-};
 
 const configStore = useReticulumConfigStore();
 const discoveryStore = useReticulumDiscoveryStore();
@@ -646,20 +641,6 @@ const logLevelOptions = [
   { label: "7 - Extreme", value: "7" },
 ];
 
-const createEmptySubinterfaceRow = (): SubinterfaceRow => ({
-  vport: "",
-  frequency: "",
-  bandwidth: "",
-  txpower: "",
-  spreadingfactor: "",
-  codingrate: "",
-  flow_control: false,
-  airtime_limit_short: "",
-  airtime_limit_long: "",
-  outgoing: false,
-  enabled: true,
-});
-
 const getSection = (name: string) => {
   const key = name.trim().toLowerCase();
   if (!config.value.sections[key]) {
@@ -669,15 +650,6 @@ const getSection = (name: string) => {
     config.value.sectionOrder.push(key);
   }
   return config.value.sections[key];
-};
-
-const filterExtras = (entries: KeyValueItem[], reserved: string[]) =>
-  entries.filter((entry) => !reserved.includes(entry.key.trim().toLowerCase()));
-
-const mergeExtras = (entries: KeyValueItem[], reserved: string[], next: KeyValueItem[]) => {
-  const reservedEntries = entries.filter((entry) => reserved.includes(entry.key.trim().toLowerCase()));
-  const sanitized = next.filter((entry) => entry.key.trim().length > 0);
-  entries.splice(0, entries.length, ...reservedEntries, ...sanitized);
 };
 
 const reticulumSection = computed(() => getSection("reticulum"));
@@ -732,97 +704,20 @@ const interfaceDefaults = computed({
   },
 });
 
-const resolveInterfaceFieldValue = (iface: ReticulumInterfaceConfig, field: ReticulumFieldDefinition) => {
-  const keys = [field.key, ...(field.aliases ?? [])];
-  for (const key of keys) {
-    const value = getEntryValue(iface.settings, key);
-    if (value !== undefined) {
-      return value;
-    }
-  }
-  return undefined;
-};
-
-const setInterfaceFieldValue = (
-  iface: ReticulumInterfaceConfig,
-  field: ReticulumFieldDefinition,
-  nextValue: string | boolean
-) => {
-  const keys = [field.key, ...(field.aliases ?? [])];
-  keys.forEach((key) => removeEntry(iface.settings, key));
-
-  if (field.kind === "boolean") {
-    const boolValue = typeof nextValue === "boolean" ? nextValue : parseBool(String(nextValue), false);
-    setEntryValue(iface.settings, field.key, boolValue ? "yes" : "no");
-    return;
-  }
-
-  if (field.kind === "list") {
-    const serialized = serializeConfigList(parseConfigList(String(nextValue)));
-    if (!serialized) {
-      return;
-    }
-    setEntryValue(iface.settings, field.key, serialized);
-    return;
-  }
-
-  const value = String(nextValue).trim();
-  if (!value) {
-    return;
-  }
-  setEntryValue(iface.settings, field.key, value);
-};
-
-const getInterfaceFieldTextValue = (iface: ReticulumInterfaceConfig, field: ReticulumFieldDefinition) => {
-  const value = resolveInterfaceFieldValue(iface, field);
-  if (value === undefined) {
-    return "";
-  }
-  if (field.kind === "list") {
-    return parseConfigList(value).join(", ");
-  }
-  return value;
-};
+const getInterfaceFieldTextValue = (iface: ReticulumInterfaceConfig, field: ReticulumFieldDefinition) =>
+  formatFieldTextValue(resolveInterfaceFieldValue(iface, field), field);
 
 const getInterfaceFieldBoolValue = (iface: ReticulumInterfaceConfig, field: ReticulumFieldDefinition) =>
   parseBool(resolveInterfaceFieldValue(iface, field), false);
 
-const getReticulumFieldTextValue = (field: ReticulumFieldDefinition) => {
-  const value = getEntryValue(reticulumSection.value, field.key);
-  if (value === undefined) {
-    return "";
-  }
-  if (field.kind === "list") {
-    return parseConfigList(value).join(", ");
-  }
-  return value;
-};
+const getReticulumFieldTextValue = (field: ReticulumFieldDefinition) =>
+  formatFieldTextValue(getEntryValue(reticulumSection.value, field.key), field);
 
 const getReticulumFieldBoolValue = (field: ReticulumFieldDefinition) =>
   parseBool(getEntryValue(reticulumSection.value, field.key), false);
 
-const setReticulumFieldValue = (field: ReticulumFieldDefinition, nextValue: string | boolean) => {
-  if (field.kind === "boolean") {
-    const boolValue = typeof nextValue === "boolean" ? nextValue : parseBool(String(nextValue), false);
-    setEntryValue(reticulumSection.value, field.key, boolValue ? "yes" : "no");
-    return;
-  }
-  if (field.kind === "list") {
-    const serialized = serializeConfigList(parseConfigList(String(nextValue)));
-    if (!serialized) {
-      removeEntry(reticulumSection.value, field.key);
-      return;
-    }
-    setEntryValue(reticulumSection.value, field.key, serialized);
-    return;
-  }
-  const value = String(nextValue).trim();
-  if (!value) {
-    removeEntry(reticulumSection.value, field.key);
-    return;
-  }
-  setEntryValue(reticulumSection.value, field.key, value);
-};
+const setReticulumFieldValue = (field: ReticulumFieldDefinition, nextValue: string | boolean) =>
+  setSectionFieldValue(reticulumSection.value, field, nextValue);
 
 const getInterfaceTypedFields = (iface: ReticulumInterfaceConfig) => {
   return getVisibleTypedFieldsForInterface(iface.type, {
@@ -853,27 +748,6 @@ const setInterfaceAdvancedSettings = (iface: ReticulumInterfaceConfig, next: Key
   const retained = iface.settings.filter((entry) => knownKeys.has(entry.key.trim().toLowerCase()));
   const sanitized = next.filter((entry) => entry.key.trim().length > 0);
   iface.settings = [...retained, ...sanitized];
-};
-
-const parseSubinterfaceRows = (value: string | undefined): SubinterfaceRow[] => {
-  if (!value || !value.trim()) {
-    return [];
-  }
-  try {
-    const parsed = JSON.parse(value);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return parsed.map((item) => ({
-      ...createEmptySubinterfaceRow(),
-      ...(typeof item === "object" && item ? item : {}),
-      flow_control: parseBool(String((item as Record<string, unknown>)?.flow_control ?? ""), false),
-      outgoing: parseBool(String((item as Record<string, unknown>)?.outgoing ?? ""), false),
-      enabled: parseBool(String((item as Record<string, unknown>)?.enabled ?? ""), true),
-    }));
-  } catch {
-    return [];
-  }
 };
 
 const getRNodeSubinterfaces = (iface: ReticulumInterfaceConfig) =>

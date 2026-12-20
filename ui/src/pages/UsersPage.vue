@@ -452,10 +452,27 @@ import { useIdentityDirectoryStore } from "../stores/identity-directory";
 import { useIdentityEnrichment } from "../composables/useIdentityEnrichment";
 import TeamRightsMatrixPanel from "../components/users/TeamRightsMatrixPanel.vue";
 import { endpoints } from "../api/endpoints";
-import { del as deleteRequest, get, post, put } from "../api/client";
+import { get } from "../api/client";
+import {
+  deleteTeamMemberRecord,
+  deleteTeamRecord,
+  reconcileTeamMemberClients,
+  saveTeamMemberRecord,
+  saveTeamRecord
+} from "../api/teams";
 import { useApiErrorToast } from "../composables/useApiErrorToast";
 import { toStringList } from "../utils/records";
 import { queryFlag, queryText } from "../utils/route-query";
+import {
+  formatMetadata,
+  parseOptionalNumber,
+  parseRoutingEntries,
+  remPeerCapabilities,
+  remPeerCapabilitiesLabel,
+  remPeerDisplayName,
+  splitCsv,
+  toCsv
+} from "../utils/routing-directory";
 import type { MissionRecord } from "../api/types";
 import type { RemPeerEntry } from "../api/types";
 import type { TeamMemberRecord } from "../api/types";
@@ -475,74 +492,6 @@ const clientTypeFilterOptions: { label: string; value: ClientTypeFilter }[] = [
   { label: "REM", value: "rem" },
   { label: "LXMF", value: "generic_lxmf" }
 ];
-
-const remPeerCallsignFromText = (value?: string): string | undefined => {
-  const text = String(value ?? "").trim();
-  if (!text) {
-    return undefined;
-  }
-  const match = text.match(/(?:^|[;,])\s*name\s*=\s*([^;,]+)/i);
-  return match?.[1]?.trim() || undefined;
-};
-
-const remPeerCallsign = (peer: RemPeerEntry): string | undefined => {
-  const displayCallsign = remPeerCallsignFromText(peer.display_name);
-  if (displayCallsign) {
-    return displayCallsign;
-  }
-  return toStringList(peer.announce_capabilities)
-    .map(remPeerCallsignFromText)
-    .find((value): value is string => Boolean(value));
-};
-
-const remPeerDisplayName = (peer: RemPeerEntry): string => {
-  const callsign = remPeerCallsign(peer);
-  if (callsign) {
-    return callsign;
-  }
-  const displayName = String(peer.display_name ?? "").trim();
-  if (displayName && !displayName.includes(";") && !displayName.includes(",")) {
-    return displayName;
-  }
-  return resolveIdentityLabel(undefined, peer.identity);
-};
-
-const remPeerCapabilityLabel = (capability: string): string => {
-  const normalized = capability.trim().toLowerCase();
-  if (normalized === "r3akt") {
-    return "R3AKT";
-  }
-  if (normalized === "emergencymessages") {
-    return "Emergency Messages";
-  }
-  if (normalized === "telemetry") {
-    return "Telemetry";
-  }
-  return capability.trim();
-};
-
-const remPeerCapabilities = (peer: RemPeerEntry): string[] =>
-  toStringList(peer.announce_capabilities)
-    .filter((capability) => !remPeerCallsignFromText(capability))
-    .map(remPeerCapabilityLabel);
-
-const remPeerCapabilitiesLabel = (peer: RemPeerEntry): string => remPeerCapabilities(peer).join(", ") || "-";
-
-const toCsv = (value: unknown): string => toStringList(value).join(",");
-const splitCsv = (value: string): string[] =>
-  value
-    .split(",")
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-
-const parseOptionalNumber = (value: string): number | null => {
-  const text = value.trim();
-  if (!text) {
-    return null;
-  }
-  const numeric = Number(text);
-  return Number.isFinite(numeric) ? numeric : null;
-};
 
 const usersStore = useUsersStore();
 const toastStore = useToastStore();
@@ -813,111 +762,6 @@ const clientIdentitySet = computed(() => {
   });
   return set;
 });
-
-const normalizeRoutingValue = (value: unknown): string => {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (value === null || value === undefined) {
-    return "";
-  }
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-};
-
-type RoutingEntry = {
-  destination: string;
-  identity: string;
-  displayName?: string;
-};
-
-const normalizeRoutingText = (value: unknown): string => normalizeRoutingValue(value).trim();
-
-const pickRoutingText = (source: Record<string, unknown>, keys: string[]): string => {
-  for (const key of keys) {
-    if (!(key in source)) {
-      continue;
-    }
-    const value = normalizeRoutingText(source[key]);
-    if (value) {
-      return value;
-    }
-  }
-  return "";
-};
-
-const parseRoutingEntry = (entry: unknown): RoutingEntry | null => {
-  if (typeof entry === "string") {
-    const value = normalizeRoutingText(entry);
-    if (!value) {
-      return null;
-    }
-    return { destination: value, identity: value };
-  }
-  if (!entry || typeof entry !== "object") {
-    const value = normalizeRoutingText(entry);
-    if (!value) {
-      return null;
-    }
-    return { destination: value, identity: value };
-  }
-  const source = entry as Record<string, unknown>;
-  const destination = pickRoutingText(source, [
-    "destination",
-    "Destination",
-    "destination_hash",
-    "destinationHash",
-    "lxmf_destination",
-    "lxmfDestination"
-  ]);
-  const identity = pickRoutingText(source, [
-    "identity",
-    "Identity",
-    "identity_hash",
-    "identityHash",
-    "source_identity",
-    "sourceIdentity"
-  ]);
-  const displayName = pickRoutingText(source, [
-    "display_name",
-    "displayName",
-    "name",
-    "label",
-    "human_readable_name",
-    "humanReadableName"
-  ]);
-  const resolvedDestination = destination || identity;
-  if (!resolvedDestination) {
-    return null;
-  }
-  return {
-    destination: resolvedDestination,
-    identity: identity || resolvedDestination,
-    displayName: displayName || undefined
-  };
-};
-
-const parseRoutingEntries = (payload: unknown): RoutingEntry[] => {
-  let entries: unknown[] = [];
-  if (Array.isArray(payload)) {
-    entries = payload;
-  } else if (payload && typeof payload === "object") {
-    const source = payload as Record<string, unknown>;
-    const candidates = [source.destinations, source.routes, source.items];
-    for (const candidate of candidates) {
-      if (Array.isArray(candidate)) {
-        entries = candidate;
-        break;
-      }
-    }
-  }
-  return entries
-    .map((entry) => parseRoutingEntry(entry))
-    .filter((entry): entry is RoutingEntry => entry !== null);
-};
 
 const routingEntries = computed(() => parseRoutingEntries(routing.value));
 
@@ -1284,7 +1128,7 @@ const saveTeam = async () => {
   }
   teamSaving.value = true;
   try {
-    await post<TeamRecord>(endpoints.r3aktTeams, payload);
+    await saveTeamRecord(payload);
     teamEditorOpen.value = false;
     await loadTeamWorkspace();
     toastStore.push("Team saved", "success");
@@ -1301,7 +1145,7 @@ const deleteTeam = async (teamUid?: string) => {
     return;
   }
   try {
-    await deleteRequest<TeamRecord>(`${endpoints.r3aktTeams}/${encodeURIComponent(uid)}`);
+    await deleteTeamRecord(uid);
     await loadTeamWorkspace();
     toastStore.push("Team deleted", "warning");
   } catch (error) {
@@ -1374,23 +1218,6 @@ const onCallsignInput = () => {
   isCallsignAuto.value = callsign.length === 0 || callsign === derived;
 };
 
-const syncTeamMemberClients = async (teamMemberUid: string, targetClientIdentities: string[], currentClients: string[]) => {
-  const normalize = (value: string) => value.trim().toLowerCase();
-  const desired = new Set(targetClientIdentities.map(normalize).filter((item) => item.length > 0));
-  const current = new Set(currentClients.map(normalize).filter((item) => item.length > 0));
-
-  const toAdd = [...desired].filter((item) => !current.has(item));
-  const toRemove = [...current].filter((item) => !desired.has(item));
-
-  const linkPath = (clientIdentity: string) =>
-    `${endpoints.r3aktTeamMembers}/${encodeURIComponent(teamMemberUid)}/clients/${encodeURIComponent(clientIdentity)}`;
-
-  await Promise.all([
-    ...toAdd.map((clientIdentity) => put<TeamMemberRecord>(linkPath(clientIdentity))),
-    ...toRemove.map((clientIdentity) => deleteRequest<TeamMemberRecord>(linkPath(clientIdentity)))
-  ]);
-};
-
 const saveTeamMember = async () => {
   const selectedUserIdentity = teamMemberEditor.value.user_identity.trim();
   if (!selectedUserIdentity) {
@@ -1430,10 +1257,10 @@ const saveTeamMember = async () => {
 
   teamMemberSaving.value = true;
   try {
-    const saved = await post<TeamMemberRecord>(endpoints.r3aktTeamMembers, payload);
+    const saved = await saveTeamMemberRecord(payload);
     const teamMemberUid = String(saved.uid ?? payload.uid ?? "").trim();
     if (teamMemberUid) {
-      await syncTeamMemberClients(teamMemberUid, clientIdentities, toStringList(saved.client_identities));
+      await reconcileTeamMemberClients(teamMemberUid, clientIdentities, toStringList(saved.client_identities));
     }
     teamMemberEditorOpen.value = false;
     await loadTeamWorkspace();
@@ -1451,38 +1278,12 @@ const deleteTeamMember = async (teamMemberUid?: string) => {
     return;
   }
   try {
-    await deleteRequest<TeamMemberRecord>(`${endpoints.r3aktTeamMembers}/${encodeURIComponent(uid)}`);
+    await deleteTeamMemberRecord(uid);
     await loadTeamWorkspace();
     toastStore.push("Team member deleted", "warning");
   } catch (error) {
     handleApiError(error, "Unable to delete team member");
   }
-};
-
-const formatMetadataValue = (value: unknown): string => {
-  if (value === null || value === undefined) {
-    return "-";
-  }
-  if (Array.isArray(value)) {
-    return value.map(formatMetadataValue).join(",");
-  }
-  if (typeof value === "object") {
-    const parts = Object.entries(value as Record<string, unknown>)
-      .slice(0, 3)
-      .map(([nestedKey, nestedValue]) => `${nestedKey}=${formatMetadataValue(nestedValue)}`);
-    return parts.length ? parts.join(",") : "-";
-  }
-  return String(value);
-};
-
-const formatMetadata = (metadata?: Record<string, unknown>) => {
-  if (!metadata) {
-    return "-";
-  }
-  const parts = Object.entries(metadata)
-    .slice(0, 3)
-    .map(([key, value]) => `${key}:${formatMetadataValue(value)}`);
-  return parts.length ? parts.join(" / ") : "-";
 };
 
 useIdentityEnrichment(computed(() => activeTab.value === "clients"
