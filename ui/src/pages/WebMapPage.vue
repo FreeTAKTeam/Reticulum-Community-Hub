@@ -594,10 +594,24 @@ import { useToastStore } from "../stores/toasts";
 import { useZonesStore } from "../stores/zones";
 import { formatAreaLabel } from "../utils/geometry";
 import type { GeoPoint } from "../utils/geometry";
-import { closePolygonRing } from "../utils/geometry";
 import { polygonAreaSquareMeters } from "../utils/geometry";
 import { polygonCentroid } from "../utils/geometry";
-import { polygonMidpoints } from "../utils/geometry";
+import {
+  buildDraftZoneFeatureCollection as createDraftZoneFeatureCollection,
+  buildOperatorFeatureCollection as createOperatorFeatureCollection,
+  buildZoneAreaLabelFeatureCollection as createZoneAreaLabelFeatureCollection,
+  buildZoneFeatureCollection as createZoneFeatureCollection,
+  buildZoneHandleFeatureCollection as createZoneHandleFeatureCollection,
+  buildZoneMidpointFeatureCollection as createZoneMidpointFeatureCollection
+} from "../utils/map-geojson";
+import {
+  buildMarkerIconUrl,
+  rasterizeSvgOrImage,
+  svgToDataUrl,
+  svgToUiIconDataUrl
+} from "../utils/map-marker-icons";
+import { useMapMarkerDrag } from "../composables/map/useMapMarkerDrag";
+import { useMapZoneVertexEditor } from "../composables/map/useMapZoneEditor";
 import { buildMarkerSymbolKey } from "../utils/markers";
 import { createCoalescedRefresh } from "../utils/coalesced-refresh";
 import { defaultMarkerName } from "../utils/markers";
@@ -2137,98 +2151,19 @@ const handleMapDoubleClick = (event: maplibregl.MapMouseEvent) => {
   completeZoneDraft();
 };
 
-const handleZoneVertexDrag = (event: maplibregl.MapMouseEvent) => {
-  const index = zoneDraggingVertexIndex.value;
-  if (index === null || !zoneEditingId.value) {
-    return;
-  }
-  const next = [...zoneEditingPoints.value];
-  next[index] = { lat: event.lngLat.lat, lon: event.lngLat.lng };
-  zoneEditingPoints.value = next;
-  renderZones();
-};
-
-const stopZoneVertexDrag = () => {
-  const map = mapInstance.value;
-  if (!map) {
-    zoneDraggingVertexIndex.value = null;
-    return;
-  }
-  map.off("mousemove", handleZoneVertexDrag);
-  map.getCanvas().removeEventListener("mouseleave", stopZoneVertexDrag);
-  map.dragPan.enable();
-  map.getCanvas().style.cursor = "";
-  zoneDraggingVertexIndex.value = null;
-};
-
-const startZoneVertexDrag = (event: maplibregl.MapLayerMouseEvent) => {
-  const map = mapInstance.value;
-  if (!zoneEditingId.value || !map) {
-    return;
-  }
-  const pointerEvent = event.originalEvent as MouseEvent | undefined;
-  if (pointerEvent && pointerEvent.button !== 0) {
-    return;
-  }
-  const feature =
-    event.features?.[0] ??
-    map.queryRenderedFeatures([event.point.x, event.point.y], {
-      layers: ["zone-handle-hit", "zone-handle-vertices"],
-    })[0];
-  const rawIndex = feature?.properties?.index;
-  const index = typeof rawIndex === "string" ? Number(rawIndex) : Number(rawIndex);
-  if (!Number.isInteger(index) || index < 0 || index >= zoneEditingPoints.value.length) {
-    return;
-  }
-  event.preventDefault();
-  pointerEvent?.preventDefault?.();
-  pointerEvent?.stopPropagation?.();
-  zoneDraggingVertexIndex.value = index;
-  map.dragPan.disable();
-  map.getCanvas().style.cursor = "move";
-  map.on("mousemove", handleZoneVertexDrag);
-  map.once("mouseup", stopZoneVertexDrag);
-  map.getCanvas().addEventListener("mouseleave", stopZoneVertexDrag, { once: true });
-};
-
-const handleZoneMidpointClick = (event: maplibregl.MapLayerMouseEvent) => {
-  if (!zoneEditingId.value) {
-    return;
-  }
-  const feature = event.features?.[0];
-  const rawIndex = feature?.properties?.edge_index;
-  const edgeIndex = typeof rawIndex === "string" ? Number(rawIndex) : Number(rawIndex);
-  if (!Number.isInteger(edgeIndex) || edgeIndex < 0) {
-    return;
-  }
-  const next = [...zoneEditingPoints.value];
-  const insertAt = Math.min(next.length, edgeIndex + 1);
-  next.splice(insertAt, 0, { lat: event.lngLat.lat, lon: event.lngLat.lng });
-  zoneEditingPoints.value = next;
-  renderZones();
-};
-
-const handleZoneVertexContextMenu = (event: maplibregl.MapLayerMouseEvent) => {
-  if (!zoneEditingId.value) {
-    return;
-  }
-  const feature = event.features?.[0];
-  const rawIndex = feature?.properties?.index;
-  const index = typeof rawIndex === "string" ? Number(rawIndex) : Number(rawIndex);
-  if (!Number.isInteger(index) || index < 0) {
-    return;
-  }
-  event.preventDefault();
-  (event.originalEvent as MouseEvent | undefined)?.preventDefault?.();
-  if (zoneEditingPoints.value.length <= 3) {
-    toastStore.push("A zone must keep at least 3 points.", "warning");
-    return;
-  }
-  const next = [...zoneEditingPoints.value];
-  next.splice(index, 1);
-  zoneEditingPoints.value = next;
-  renderZones();
-};
+const {
+  startZoneVertexDrag,
+  stopZoneVertexDrag,
+  handleZoneMidpointClick,
+  handleZoneVertexContextMenu
+} = useMapZoneVertexEditor({
+  mapInstance,
+  zoneEditingId,
+  zoneEditingPoints,
+  zoneDraggingVertexIndex,
+  renderZones: () => renderZones(),
+  pushToast: (message, tone) => toastStore.push(message, tone)
+});
 
 const handleZoneContextMenu = (event: maplibregl.MapLayerMouseEvent) => {
   event.preventDefault();
@@ -2457,25 +2392,8 @@ const handleClusterZoom = () => {
   renderOperatorMarkers();
 };
 
-const markerIconUrl = (symbolSet: string, symbolId: string) => {
-  return `${markerIconRoot}icons/${symbolSet}/${symbolId}.svg`;
-};
+const markerIconUrl = (symbolSet: string, symbolId: string) => buildMarkerIconUrl(markerIconRoot, symbolSet, symbolId);
 const markerFallbackUrl = `${markerIconRoot}icons/marker-fallback.svg`;
-const svgToDataUrl = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-const MARKER_UI_ICON_COLOR_FALLBACK = "#74f7ff";
-const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-const normalizeIconColor = (value?: string) =>
-  value && HEX_COLOR.test(value) ? value : MARKER_UI_ICON_COLOR_FALLBACK;
-const svgToUiIconDataUrl = (svg: string, color?: string) => {
-  const resolvedColor = normalizeIconColor(color);
-  const tintedSvg = svg.replace(/<svg\b([^>]*)>/i, (_match, attrs: string) => {
-    if (/\sfill\s*=\s*"[^"]*"/i.test(attrs)) {
-      return `<svg${attrs.replace(/\sfill\s*=\s*"[^"]*"/i, ` fill="${resolvedColor}"`)}>`;
-    }
-    return `<svg${attrs} fill="${resolvedColor}">`;
-  });
-  return svgToDataUrl(tintedSvg);
-};
 
 const markerCatalogIconUrl = (symbolId: string) => {
   return markerCatalogIconUrls.value[symbolId] ?? markerFallbackUrl;
@@ -2512,41 +2430,13 @@ const refreshSelectedMarkerIcon = async () => {
   selectedMarkerIconUrl.value = svg ? svgToUiIconDataUrl(svg, symbol?.color) : markerFallbackUrl;
 };
 
-const rasterizeImage = async (url: string) => {
-  const image = new Image();
-  image.crossOrigin = "anonymous";
-  const loadPromise = new Promise<HTMLImageElement>((resolve, reject) => {
-    image.onload = () => resolve(image);
-    image.onerror = (error) => reject(error);
-  });
-  image.src = url;
-  await loadPromise;
-  // Fit the source into a fixed square so the on-map size does not depend on the
-  // SVG's intrinsic size, which MDI icons leave to the browser.
-  const sourceWidth = image.naturalWidth || image.width || ICON_RASTER_SIZE;
-  const sourceHeight = image.naturalHeight || image.height || ICON_RASTER_SIZE;
-  const fit = ICON_RASTER_SIZE / Math.max(sourceWidth, sourceHeight);
-  const width = sourceWidth * fit;
-  const height = sourceHeight * fit;
-  const canvas = document.createElement("canvas");
-  canvas.width = ICON_RASTER_SIZE;
-  canvas.height = ICON_RASTER_SIZE;
-  const context = canvas.getContext("2d");
-  if (!context) {
-    throw new Error("Unable to create canvas context for marker icon.");
-  }
-  context.clearRect(0, 0, ICON_RASTER_SIZE, ICON_RASTER_SIZE);
-  context.drawImage(image, (ICON_RASTER_SIZE - width) / 2, (ICON_RASTER_SIZE - height) / 2, width, height);
-  return context.getImageData(0, 0, ICON_RASTER_SIZE, ICON_RASTER_SIZE);
-};
-
 const loadMarkerImage = async (map: maplibregl.Map, id: string, url: string, sdf: boolean) => {
   if (disposed || map !== mapInstance.value) { return; }
   if (map.hasImage(id)) {
     return;
   }
   try {
-    const imageData = await rasterizeImage(url);
+    const imageData = await rasterizeSvgOrImage(url, ICON_RASTER_SIZE);
     if (disposed || map !== mapInstance.value) { return; }
     map.addImage(id, imageData, { sdf, pixelRatio: ICON_PIXEL_RATIO });
   } catch (error) {
@@ -2583,187 +2473,39 @@ const loadMarkerImages = async () => {
 };
 
 const buildOperatorFeatureCollection = () =>
-  ({
-    type: "FeatureCollection",
-    features: markersStore.markers.filter((marker) => !marker.expired).map((marker) => {
-      const override = dragPositions.value.get(marker.id);
-      const lat = override?.lat ?? marker.lat;
-      const lon = override?.lon ?? marker.lon;
-      const resolvedSymbol = marker.symbol ? resolveTelemetryIconValue(marker.symbol, symbolKeySet.value) : "";
-      const resolvedCategory = marker.category
-        ? resolveTelemetryIconValue(marker.category, symbolKeySet.value)
-        : "";
-      const symbolInfo =
-        getMarkerSymbol(resolvedSymbol || marker.symbol, marker.symbolSet ?? marker.category) ??
-        getMarkerSymbol(resolvedCategory || marker.category, marker.symbolSet ?? marker.category);
-      const mdiKey = symbolInfo?.set === "mdi" ? symbolInfo.id : undefined;
-      const symbolKey = mdiKey
-        ? buildTelemetryIconId(mdiKey)
-        : symbolInfo?.set === "napsg"
-          ? buildMarkerSymbolKey(symbolInfo.set, symbolInfo.id)
-          : "marker-fallback";
-      return {
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [lon, lat]
-        },
-        properties: {
-          id: marker.id,
-          name: marker.name,
-          symbol: symbolKey,
-          color: marker.color
-        }
-      };
-    })
-  }) as GeoJSON.FeatureCollection;
+  createOperatorFeatureCollection(markersStore.markers, dragPositions.value, symbolKeySet.value);
 
-const toZoneCoordinates = (points: GeoPoint[]) => {
-  return [closePolygonRing(points).map((point) => [point.lon, point.lat])] as [number, number][][];
-};
+const buildZoneFeatureCollection = () =>
+  createZoneFeatureCollection(zonesStore.zones, {
+    editingZoneId: zoneEditingId.value,
+    editingPoints: zoneEditingPoints.value,
+    selectedZoneId: selectedZoneId.value
+  });
 
-const buildZoneFeatureCollection = () => {
-  const features = zonesStore.zones
-    .map((zone) => {
-      const points = zone.id === zoneEditingId.value ? zoneEditingPoints.value : zone.points;
-      if (points.length < 3) {
-        return null;
-      }
-      return {
-        type: "Feature",
-        geometry: {
-          type: "Polygon",
-          coordinates: toZoneCoordinates(points),
-        },
-        properties: {
-          id: zone.id,
-          name: zone.name,
-          selected: selectedZoneId.value === zone.id ? 1 : 0,
-        },
-      } as GeoJSON.Feature<GeoJSON.Polygon>;
-    })
-    .filter((feature): feature is GeoJSON.Feature<GeoJSON.Polygon> => feature !== null);
+const buildDraftZoneFeatureCollection = () =>
+  createDraftZoneFeatureCollection(zoneMode.value, zoneDraftPoints.value);
 
-  return {
-    type: "FeatureCollection",
-    features,
-  } as GeoJSON.FeatureCollection;
-};
+const buildZoneHandleFeatureCollection = () =>
+  createZoneHandleFeatureCollection(
+    zoneEditingId.value,
+    zoneEditingPoints.value,
+    zoneMode.value,
+    zoneDraftPoints.value
+  );
 
-const buildDraftZoneFeatureCollection = () => {
-  const points = zoneDraftPoints.value;
-  if (!zoneMode.value || points.length < 2) {
-    return { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-  }
-  if (points.length >= 3) {
-    return {
-      type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          geometry: {
-            type: "Polygon",
-            coordinates: toZoneCoordinates(points),
-          },
-          properties: {},
-        },
-      ],
-    } as GeoJSON.FeatureCollection;
-  }
-  return {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        geometry: {
-          type: "LineString",
-          coordinates: points.map((point) => [point.lon, point.lat]),
-        },
-        properties: {},
-      },
-    ],
-  } as GeoJSON.FeatureCollection;
-};
+const buildZoneMidpointFeatureCollection = () =>
+  createZoneMidpointFeatureCollection(zoneEditingId.value, zoneEditingPoints.value);
 
-const buildZoneHandleFeatureCollection = () => {
-  const points = zoneEditingId.value
-    ? zoneEditingPoints.value
-    : zoneMode.value
-      ? zoneDraftPoints.value
-      : [];
-  return {
-    type: "FeatureCollection",
-    features: points.map((point, index) => ({
-      type: "Feature",
-      geometry: {
-        type: "Point",
-        coordinates: [point.lon, point.lat],
-      },
-      properties: {
-        index,
-      },
-    })),
-  } as GeoJSON.FeatureCollection;
-};
-
-const buildZoneMidpointFeatureCollection = () => {
-  if (!zoneEditingId.value || zoneEditingPoints.value.length < 2) {
-    return { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-  }
-  const midpoints = polygonMidpoints(zoneEditingPoints.value);
-  return {
-    type: "FeatureCollection",
-    features: midpoints.map((point, edgeIndex) => ({
-      type: "Feature",
-      geometry: {
-        type: "Point",
-        coordinates: [point.lon, point.lat],
-      },
-      properties: {
-        edge_index: edgeIndex,
-      },
-    })),
-  } as GeoJSON.FeatureCollection;
-};
-
-const buildZoneAreaLabelFeatureCollection = () => {
-  let points: GeoPoint[] = [];
-  let labelName = "";
-  if (zoneMode.value && zoneDraftPoints.value.length >= 3) {
-    points = zoneDraftPoints.value;
-    labelName = zonePromptValue.value.trim() || "Draft Zone";
-  } else if (zoneEditingId.value && zoneEditingPoints.value.length >= 3) {
-    points = zoneEditingPoints.value;
-    labelName = zonesStore.zoneIndex.get(zoneEditingId.value)?.name ?? "";
-  } else if (selectedZone.value && selectedZone.value.points.length >= 3) {
-    points = selectedZone.value.points;
-    labelName = selectedZone.value.name;
-  }
-  if (points.length < 3) {
-    return { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-  }
-  const centroid = polygonCentroid(points);
-  if (!centroid) {
-    return { type: "FeatureCollection", features: [] } as GeoJSON.FeatureCollection;
-  }
-  const areaLabel = formatAreaLabel(polygonAreaSquareMeters(points));
-  const label = labelName ? `${labelName}\n${areaLabel}` : areaLabel;
-  return {
-    type: "FeatureCollection",
-    features: [
-      {
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [centroid.lon, centroid.lat],
-        },
-        properties: {
-          label,
-        },
-      },
-    ],
-  } as GeoJSON.FeatureCollection;
-};
+const buildZoneAreaLabelFeatureCollection = () =>
+  createZoneAreaLabelFeatureCollection({
+    zoneMode: zoneMode.value,
+    draftPoints: zoneDraftPoints.value,
+    draftPromptValue: zonePromptValue.value,
+    editingZoneId: zoneEditingId.value,
+    editingPoints: zoneEditingPoints.value,
+    editingZoneName: zonesStore.zoneIndex.get(zoneEditingId.value)?.name,
+    selectedZone: selectedZone.value
+  });
 
 const addLayerWithBefore = (map: maplibregl.Map, layer: maplibregl.AddLayerObject, beforeId?: string) => {
   if (beforeId && map.getLayer(beforeId)) {
@@ -3059,109 +2801,22 @@ const handleOperatorMarkerHoverLeave = () => {
   }
 };
 
-const startMarkerDrag = (event: maplibregl.MapLayerMouseEvent) => {
-  if (!mapInstance.value) {
-    return;
-  }
-  const pointerEvent = event.originalEvent as MouseEvent | undefined;
-  if (pointerEvent?.button !== 0) {
-    return;
-  }
-  const feature = event.features?.[0];
-  const markerId = feature?.properties?.id;
-  if (!markerId) {
-    return;
-  }
-  const marker = markersStore.markerIndex.get(String(markerId));
-  if (!marker) {
-    return;
-  }
-  if (!markerMoveArmId.value || markerMoveArmId.value !== marker.id) {
-    return;
-  }
-  event.preventDefault();
-  pointerEvent?.preventDefault?.();
-  closeMarkerRadialMenu();
-  closeMarkerCompass();
-  clearHoveredOperatorMarker();
-  draggingMarkerId.value = marker.id;
-  draggingMarkerOrigin.value = { lat: marker.lat, lon: marker.lon };
-  mapInstance.value.getCanvas().style.cursor = "grabbing";
-  mapInstance.value.dragPan.disable();
-  mapInstance.value.on("mousemove", handleMarkerDrag);
-  mapInstance.value.once("mouseup", finishMarkerDrag);
-  mapInstance.value.getCanvas().addEventListener("mouseleave", finishMarkerDrag, { once: true });
-};
-
-const handleMarkerDrag = (event: maplibregl.MapMouseEvent) => {
-  if (!draggingMarkerId.value) {
-    return;
-  }
-  dragPositions.value.set(draggingMarkerId.value, {
-    lat: event.lngLat.lat,
-    lon: event.lngLat.lng
-  });
-  renderOperatorMarkers();
-};
-
-const finishMarkerDrag = () => {
-  if (!mapInstance.value) {
-    return;
-  }
-  const markerId = draggingMarkerId.value;
-  const origin = draggingMarkerOrigin.value;
-  const override = markerId ? dragPositions.value.get(markerId) : undefined;
-  const moved = Boolean(
-    markerId && origin && override && (origin.lat !== override.lat || origin.lon !== override.lon)
-  );
-  draggingMarkerId.value = null;
-  draggingMarkerOrigin.value = null;
-  // A moved marker keeps its dropped position until the server accepts or rejects
-  // the move; clearing it now would redraw the old position while the save runs.
-  if (markerId && !moved) {
-    dragPositions.value.delete(markerId);
-  }
-  markerMoveArmId.value = null;
-  mapInstance.value.off("mousemove", handleMarkerDrag);
-  mapInstance.value.getCanvas().removeEventListener("mouseleave", finishMarkerDrag);
-  mapInstance.value.dragPan.enable();
-  mapInstance.value.getCanvas().style.cursor = "";
-  renderOperatorMarkers();
-  syncMarkerInteractionAnchors();
-  if (moved && markerId && override) {
-    void commitMarkerMove(markerId, override);
-  }
-};
-
-const commitMarkerMove = async (markerId: string, target: { lat: number; lon: number }) => {
-  try {
-    await markersStore.updateMarkerPosition(markerId, target.lat, target.lon);
-  } catch (error) {
-    console.warn(`Unable to move marker ${markerId}`, error);
-    const detail = error instanceof Error && error.message ? `: ${error.message}` : "";
-    toastStore.push(`Unable to move marker${detail}`, "danger");
-  } finally {
-    // Only drop the pending position this save owns; a newer drag replaces it.
-    if (dragPositions.value.get(markerId) === target) {
-      dragPositions.value.delete(markerId);
-    }
-    renderOperatorMarkers();
-    syncMarkerInteractionAnchors();
-  }
-};
-
-const stopMarkerDrag = () => {
-  if (!mapInstance.value) {
-    return;
-  }
-  mapInstance.value.off("mousemove", handleMarkerDrag);
-  mapInstance.value.getCanvas().removeEventListener("mouseleave", finishMarkerDrag);
-  mapInstance.value.dragPan.enable();
-  mapInstance.value.getCanvas().style.cursor = "";
-  draggingMarkerId.value = null;
-  draggingMarkerOrigin.value = null;
-  markerMoveArmId.value = null;
-};
+const { startMarkerDrag, handleMarkerDrag, finishMarkerDrag, stopMarkerDrag } = useMapMarkerDrag({
+  mapInstance,
+  markerMoveArmId,
+  draggingMarkerId,
+  draggingMarkerOrigin,
+  dragPositions,
+  findMarkerById: (markerId) => markersStore.markerIndex.get(markerId),
+  updateMarkerPosition: (markerId, lat, lon) => markersStore.updateMarkerPosition(markerId, lat, lon),
+  closeMarkerRadialMenu,
+  closeMarkerCompass,
+  clearHoveredOperatorMarker,
+  renderOperatorMarkers: () => renderOperatorMarkers(),
+  syncMarkerInteractionAnchors,
+  pushToast: (message, tone) => toastStore.push(message, tone)
+});
+defineExpose({ handleMarkerDrag, finishMarkerDrag });
 
 const handleOperatorMarkerContextMenu = (event: maplibregl.MapLayerMouseEvent) => {
   event.preventDefault();
@@ -3737,7 +3392,7 @@ onUnmounted(() => {
     mapInstance.value.off("dblclick", handleMapDoubleClick);
     mapInstance.value.off("mousemove", handleMapPointerMove);
     mapInstance.value.getCanvas().removeEventListener("mouseleave", handleMapPointerLeave);
-    mapInstance.value.off("mousemove", handleZoneVertexDrag);
+    stopZoneVertexDrag();
     mapInstance.value.doubleClickZoom.enable();
   }
   window.removeEventListener("resize", handleInspectorViewportChange);

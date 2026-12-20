@@ -1,4 +1,4 @@
-type ChecklistTemplateColumnType = "SHORT_STRING" | "LONG_STRING" | "INTEGER" | "ACTUAL_TIME" | "RELATIVE_TIME";
+import type { ChecklistTemplateColumnType, ChecklistTemplateDraftColumn } from "../types/missions/raw";
 
 type ChecklistTemplateColumnLike = {
   column_uid?: string | null;
@@ -10,18 +10,6 @@ type ChecklistTemplateColumnLike = {
   system_key?: string | null;
   background_color?: string | null;
   text_color?: string | null;
-};
-
-type ChecklistTemplateDraftColumn = {
-  column_uid: string;
-  column_name: string;
-  display_order: number;
-  column_type: ChecklistTemplateColumnType;
-  column_editable: boolean;
-  is_removable: boolean;
-  system_key: string | null;
-  background_color: string | null;
-  text_color: string | null;
 };
 
 type ChecklistTemplateColumnPayload = {

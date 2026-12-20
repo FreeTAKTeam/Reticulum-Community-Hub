@@ -70,11 +70,8 @@
 import BaseButton from "../../components/BaseButton.vue";
 import BaseModal from "../../components/BaseModal.vue";
 import BaseSelect from "../../components/BaseSelect.vue";
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
+import type { SelectOption } from "../../types/ui";
+import { readInputValue } from "../../utils/dom";
 
 defineProps<{
   open: boolean;
@@ -95,11 +92,6 @@ const emit = defineEmits<{
   (event: "assign-existing-team"): void;
   (event: "create-team"): void;
 }>();
-
-const readInputValue = (event: Event): string => {
-  const target = event.target as HTMLInputElement | null;
-  return String(target?.value ?? "");
-};
 
 const readTextareaValue = (event: Event): string => {
   const target = event.target as HTMLTextAreaElement | null;

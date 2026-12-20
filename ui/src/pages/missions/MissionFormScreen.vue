@@ -249,11 +249,8 @@
 import BaseButton from "../../components/BaseButton.vue";
 import { getMissionStatusLabel } from "./mission-status";
 import { getMissionStatusTone } from "./mission-status";
-
-interface SelectOption {
-  value: string;
-  label: string;
-}
+import type { SelectOption } from "../../types/ui";
+import { readInputValue } from "../../utils/dom";
 
 defineProps<{
   isCreate: boolean;
@@ -315,11 +312,6 @@ const emit = defineEmits<{
   (event: "update:mission-draft-zone-uids", value: string[]): void;
   (event: "update:mission-draft-asset-uids", value: string[]): void;
 }>();
-
-const readInputValue = (event: Event): string => {
-  const target = event.target as HTMLInputElement | HTMLTextAreaElement | null;
-  return String(target?.value ?? "");
-};
 
 const readSelectValue = (event: Event): string => {
   const target = event.target as HTMLSelectElement | null;

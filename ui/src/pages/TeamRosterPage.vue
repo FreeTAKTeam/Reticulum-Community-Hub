@@ -130,7 +130,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { ApiError } from "../api/client";
 import { get, post } from "../api/client";
 import { endpoints } from "../api/endpoints";
 import BaseButton from "../components/BaseButton.vue";
@@ -139,51 +138,17 @@ import BaseSelect from "../components/BaseSelect.vue";
 import { useToastStore } from "../stores/toasts";
 import { formatTimestamp } from "../utils/format";
 import { resolveTeamMemberPrimaryLabel } from "../utils/team-members";
-
-interface MissionRecord {
-  uid?: string;
-  mission_name?: string | null;
-}
-
-interface TeamRecord {
-  uid?: string;
-  mission_uid?: string | null;
-  mission_uids?: string[];
-  color?: string | null;
-  team_name?: string | null;
-  team_description?: string | null;
-  created_at?: string | null;
-  updated_at?: string | null;
-}
-
-interface TeamMemberRecord {
-  uid?: string;
-  team_uid?: string | null;
-  rns_identity?: string | null;
-  display_name?: string | null;
-  icon?: string | null;
-  role?: string | null;
-  callsign?: string | null;
-  freq?: number | null;
-  email?: string | null;
-  phone?: string | null;
-  modulation?: string | null;
-  availability?: string | null;
-  certifications?: string[];
-  client_identities?: string[];
-}
+import { useApiErrorToast } from "../composables/useApiErrorToast";
+import { toStringList } from "../utils/records";
+import { queryText } from "../utils/route-query";
+import type { MissionRecord, TeamMemberRecord, TeamRecord } from "../types/api";
 
 const toArray = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
-const toStringList = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.map((item) => String(item ?? "").trim()).filter((item) => item.length > 0)
-    : [];
-const queryText = (value: unknown): string =>
-  Array.isArray(value) ? String(value[0] ?? "").trim() : String(value ?? "").trim();
 
 const route = useRoute();
 const router = useRouter();
 const toastStore = useToastStore();
+const { handleApiError } = useApiErrorToast();
 
 const loading = ref(false);
 const adding = ref(false);
@@ -310,19 +275,6 @@ const selectedMemberToAssign = computed(() => {
   }
   return teamMembers.value.find((member) => String(member.uid ?? "").trim() === uid);
 });
-
-const handleApiError = (error: unknown, fallback: string) => {
-  const apiError = error as ApiError;
-  if (apiError?.status === 401) {
-    toastStore.push("Authentication required. Check your credentials.", "warning");
-    return;
-  }
-  if (apiError?.status === 403) {
-    toastStore.push("Forbidden. Your account lacks permission for this action.", "warning");
-    return;
-  }
-  toastStore.push(fallback, "danger");
-};
 
 const syncRouteWithTeam = (teamUid: string) => {
   const current = queryText(route.query.team_uid);

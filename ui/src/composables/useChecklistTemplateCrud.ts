@@ -1,11 +1,9 @@
 import type { ComputedRef, Ref } from "vue";
 import { del as deleteRequest, patch as patchRequest, post } from "../api/client";
 import { endpoints } from "../api/endpoints";
+import type { ChecklistTemplateEditorMode, ChecklistTemplateSourceType } from "../types/missions/raw";
 
 type ToastTone = "success" | "warning" | "error" | "info";
-
-type ChecklistTemplateSourceType = "template" | "csv_import";
-type ChecklistTemplateEditorMode = "create" | "edit" | "csv_readonly";
 
 type ChecklistTemplateOptionLike = {
   uid: string;

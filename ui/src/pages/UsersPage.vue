@@ -451,9 +451,11 @@ import IdentityDirectoryPanel from "../components/users/IdentityDirectoryPanel.v
 import { useIdentityDirectoryStore } from "../stores/identity-directory";
 import { useIdentityEnrichment } from "../composables/useIdentityEnrichment";
 import TeamRightsMatrixPanel from "../components/users/TeamRightsMatrixPanel.vue";
-import type { ApiError } from "../api/client";
 import { endpoints } from "../api/endpoints";
 import { del as deleteRequest, get, post, put } from "../api/client";
+import { useApiErrorToast } from "../composables/useApiErrorToast";
+import { toStringList } from "../utils/records";
+import { queryFlag, queryText } from "../utils/route-query";
 import type { MissionRecord } from "../api/types";
 import type { RemPeerEntry } from "../api/types";
 import type { TeamMemberRecord } from "../api/types";
@@ -473,11 +475,6 @@ const clientTypeFilterOptions: { label: string; value: ClientTypeFilter }[] = [
   { label: "REM", value: "rem" },
   { label: "LXMF", value: "generic_lxmf" }
 ];
-
-const toStringList = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? value.map((item) => String(item ?? "").trim()).filter((item) => item.length > 0)
-    : [];
 
 const remPeerCallsignFromText = (value?: string): string | undefined => {
   const text = String(value ?? "").trim();
@@ -547,16 +544,9 @@ const parseOptionalNumber = (value: string): number | null => {
   return Number.isFinite(numeric) ? numeric : null;
 };
 
-const queryText = (value: unknown): string =>
-  Array.isArray(value) ? String(value[0] ?? "").trim() : String(value ?? "").trim();
-
-const queryFlag = (value: unknown): boolean => {
-  const normalized = queryText(value).toLowerCase();
-  return normalized === "1" || normalized === "true" || normalized === "yes";
-};
-
 const usersStore = useUsersStore();
 const toastStore = useToastStore();
+const { handleApiError } = useApiErrorToast();
 const identityDirectory = useIdentityDirectoryStore();
 const route = useRoute();
 const router = useRouter();
@@ -1499,19 +1489,6 @@ useIdentityEnrichment(computed(() => activeTab.value === "clients"
   ? pagedClients.value.map((client) => client.id ?? "")
   : activeTab.value === "routing" ? routingEntries.value.map((entry) => entry.identity)
   : teamMemberEditorOpen.value ? usersStore.clients.map((client) => client.id ?? "") : []));
-
-const handleApiError = (error: unknown, fallback: string) => {
-  const apiError = error as ApiError;
-  if (apiError?.status === 401) {
-    toastStore.push("Authentication required. Check your credentials.", "warning");
-    return;
-  }
-  if (apiError?.status === 403) {
-    toastStore.push("Forbidden. Your account lacks permission for this action.", "warning");
-    return;
-  }
-  toastStore.push(fallback, "danger");
-};
 
 const clearNavigationIntentQuery = () => {
   const nextQuery = { ...route.query };
