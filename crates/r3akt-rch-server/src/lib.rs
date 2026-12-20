@@ -2286,7 +2286,7 @@ fn create_app_router(state: AppState) -> Router {
         )
         .route(
             "/api/r3akt/missions/{mission_uid}/zones",
-            get(list_r3akt_mission_zones).put(replace_r3akt_mission_zones),
+            get(list_r3akt_mission_zones).put(atomic_reconcile::replace_r3akt_mission_zones),
         )
         .route(
             "/api/r3akt/missions/{mission_uid}/markers/{marker_id}",
@@ -2350,7 +2350,8 @@ fn create_app_router(state: AppState) -> Router {
         )
         .route(
             "/api/r3akt/team-members/{team_member_uid}/clients",
-            get(list_r3akt_team_member_clients).put(replace_r3akt_team_member_clients),
+            get(list_r3akt_team_member_clients)
+                .put(atomic_reconcile::replace_r3akt_team_member_clients),
         )
         .route(
             "/api/r3akt/team-members/{team_member_uid}",
@@ -16338,97 +16339,6 @@ async fn list_r3akt_mission_zones(
     })))
 }
 
-async fn replace_r3akt_mission_zones(
-    State(state): State<AppState>,
-    Path(mission_uid): Path<String>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>, ApiError> {
-    if state.sqlite_path.is_none() {
-        return Err(r3akt_mission_not_found(&mission_uid));
-    }
-    let before = r3akt_command(
-        &state,
-        "mission.registry.mission.get",
-        json!({ "mission_uid": mission_uid }),
-    )?;
-    let previous_zones: std::collections::BTreeSet<String> = before
-        .get("zones")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-
-    let zone_ids = body.get("zone_ids").cloned().unwrap_or(Value::Null);
-    if !zone_ids.is_array() {
-        return Err(ApiError::BadRequest(
-            "zone_ids must be an array of strings".to_string(),
-        ));
-    }
-    let payload = r3akt_command(
-        &state,
-        "mission.registry.mission.zones.replace",
-        json!({ "mission_uid": mission_uid, "zone_ids": zone_ids }),
-    )?;
-
-    let current_zones: std::collections::BTreeSet<String> = payload
-        .get("zones")
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-
-    for zone_id in current_zones.difference(&previous_zones) {
-        let fanout = fanout_mission_zone_link_to_recipients(
-            &state,
-            "mission.registry.mission.zone.linked",
-            &mission_uid,
-            zone_id,
-            &payload,
-        )?;
-        record_system_event(
-            &state,
-            "mission.registry.mission.zone.linked",
-            "Mission zone link notification",
-            json!({
-                "mission_uid": mission_uid,
-                "zone_id": zone_id,
-                "recipient_fanout": fanout,
-            }),
-        )?;
-    }
-    for zone_id in previous_zones.difference(&current_zones) {
-        let fanout = fanout_mission_zone_link_to_recipients(
-            &state,
-            "mission.registry.mission.zone.unlinked",
-            &mission_uid,
-            zone_id,
-            &payload,
-        )?;
-        record_system_event(
-            &state,
-            "mission.registry.mission.zone.unlinked",
-            "Mission zone unlink notification",
-            json!({
-                "mission_uid": mission_uid,
-                "zone_id": zone_id,
-                "recipient_fanout": fanout,
-            }),
-        )?;
-    }
-
-    Ok(Json(payload))
-}
-
 async fn link_r3akt_mission_zone(
     State(state): State<AppState>,
     Path((mission_uid, zone_id)): Path<(String, String)>,
@@ -16966,34 +16876,6 @@ async fn list_r3akt_team_member_clients(
     Ok(Json(json!({
         "client_identities": member.get("client_identities").cloned().unwrap_or_else(|| json!([]))
     })))
-}
-
-async fn replace_r3akt_team_member_clients(
-    Path(team_member_uid): Path<String>,
-    State(state): State<AppState>,
-    Json(body): Json<Value>,
-) -> Result<Json<Value>, ApiError> {
-    if state.sqlite_path.is_none() {
-        return Err(r3akt_team_member_not_found(&team_member_uid));
-    }
-    let client_identities = body
-        .get("client_identities")
-        .cloned()
-        .unwrap_or(Value::Null);
-    if !client_identities.is_array() {
-        return Err(ApiError::BadRequest(
-            "client_identities must be an array of strings".to_string(),
-        ));
-    }
-    r3akt_command(
-        &state,
-        "mission.registry.team_member.clients.replace",
-        json!({
-            "team_member_uid": team_member_uid,
-            "client_identities": client_identities
-        }),
-    )
-    .map(Json)
 }
 
 async fn link_r3akt_team_member_client(
@@ -39186,206 +39068,8 @@ mod tests {
         let _cleanup = std::fs::remove_dir_all(test_dir);
     }
 
-    #[tokio::test]
-    async fn atomic_replace_mission_zones_and_team_member_clients_http() {
-        let test_dir = std::env::temp_dir().join(format!(
-            "rch-atomic-reconcile-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("epoch")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&test_dir).expect("temp dir");
-        let db_path = test_dir.join("rch.sqlite");
-        let app = crate::create_app_with_state(
-            crate::AppState::from_sqlite_path(db_path)
-                .expect("sqlite state")
-                .with_api_key("secret"),
-        );
-
-        let create_zone = |name: &str| {
-            let app = app.clone();
-            let body = json!({
-                "name": name,
-                "points": [
-                    {"lat": 45.0, "lon": -75.0},
-                    {"lat": 45.1, "lon": -75.0},
-                    {"lat": 45.1, "lon": -74.9}
-                ]
-            })
-            .to_string();
-            async move {
-                let res = app
-                    .oneshot(
-                        Request::builder()
-                            .method(Method::POST)
-                            .uri("/api/zones")
-                            .header("X-API-Key", "secret")
-                            .header(axum::http::header::CONTENT_TYPE, "application/json")
-                            .body(Body::from(body))
-                            .expect("req"),
-                    )
-                    .await
-                    .expect("res");
-                assert_eq!(res.status(), StatusCode::CREATED);
-                let bytes = res.into_body().collect().await.expect("body").to_bytes();
-                let payload: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-                payload["zone_id"].as_str().expect("zone_id").to_string()
-            }
-        };
-
-        let zone_a = create_zone("Zone A").await;
-        let zone_b = create_zone("Zone B").await;
-
-        let mission_res = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/r3akt/missions")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"uid":"m-http-atomic","mission_name":"HTTP Atomic"}"#,
-                    ))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        assert_eq!(mission_res.status(), StatusCode::OK);
-
-        // Link zone_a first via PUT /zones
-        let first_put = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::PUT)
-                    .uri("/api/r3akt/missions/m-http-atomic/zones")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(json!({ "zone_ids": [zone_a] }).to_string()))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        let first_put_status = first_put.status();
-        let first_put_body = first_put
-            .into_body()
-            .collect()
-            .await
-            .expect("body")
-            .to_bytes();
-        assert_eq!(
-            first_put_status,
-            StatusCode::OK,
-            "first_put body: {}",
-            String::from_utf8_lossy(&first_put_body)
-        );
-
-        // Attempt invalid batch replace (contains missing zone) -> 404, zone_a remains intact.
-        let bad_put = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::PUT)
-                    .uri("/api/r3akt/missions/m-http-atomic/zones")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        json!({ "zone_ids": [zone_b, "does-not-exist"] }).to_string(),
-                    ))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        assert_eq!(bad_put.status(), StatusCode::NOT_FOUND);
-
-        // Valid batch replace swaps zone_a -> zone_b atomically.
-        let swap_put = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::PUT)
-                    .uri("/api/r3akt/missions/m-http-atomic/zones")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(json!({ "zone_ids": [zone_b] }).to_string()))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        assert_eq!(swap_put.status(), StatusCode::OK);
-        let bytes = swap_put
-            .into_body()
-            .collect()
-            .await
-            .expect("body")
-            .to_bytes();
-        let payload: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-        assert_eq!(payload["zones"], json!([zone_b]));
-
-        // Team + member + PUT /clients
-        let _ = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/r3akt/teams")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"uid":"team-http","team_name":"Bravo","mission_uid":"m-http-atomic"}"#,
-                    ))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        let _ = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::POST)
-                    .uri("/api/r3akt/team-members")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"uid":"member-http","team_uid":"team-http","rns_identity":"bb22","display_name":"Op Two"}"#,
-                    ))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-
-        let clients_put = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method(Method::PUT)
-                    .uri("/api/r3akt/team-members/member-http/clients")
-                    .header("X-API-Key", "secret")
-                    .header(axum::http::header::CONTENT_TYPE, "application/json")
-                    .body(Body::from(
-                        r#"{"client_identities":["CLIENT-2","client-1","client-2"]}"#,
-                    ))
-                    .expect("req"),
-            )
-            .await
-            .expect("res");
-        assert_eq!(clients_put.status(), StatusCode::OK);
-        let bytes = clients_put
-            .into_body()
-            .collect()
-            .await
-            .expect("body")
-            .to_bytes();
-        let payload: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-        assert_eq!(
-            payload["client_identities"],
-            json!(["client-1", "client-2"])
-        );
-
-        let _cleanup = std::fs::remove_dir_all(test_dir);
-    }
-
+    include!("atomic_reconcile_tests.rs");
     include!("topic_diagnostics_tests.rs");
 }
+
+mod atomic_reconcile;
