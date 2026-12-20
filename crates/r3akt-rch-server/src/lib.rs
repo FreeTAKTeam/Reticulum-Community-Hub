@@ -9132,6 +9132,8 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "CreateSubscriber",
     "AddSubscriber",
     "topic.subscribe",
+    "UnsubscribeTopic",
+    "topic.unsubscribe",
     "topic.subscriber.patch",
     "topic.subscriber.delete",
     "mission.message.send",

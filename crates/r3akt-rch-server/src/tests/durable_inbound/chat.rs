@@ -646,6 +646,11 @@ async fn reticulumd_inbound_topic_message_relays_to_other_subscribers() {
     assert_eq!(params["destination"], "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3");
     assert_eq!(params["content"], "peer alpha > Relay this");
     assert!(params.get("method").is_none());
+    assert_eq!(params["fields"]["TopicID"], "ops");
+    assert_eq!(
+        params["fields"]["SenderID"],
+        "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+    );
     let outbound_response = app
         .oneshot(
             Request::builder()

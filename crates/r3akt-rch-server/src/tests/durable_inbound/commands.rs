@@ -1085,3 +1085,71 @@ async fn inbound_event_with_same_message_telemetry_is_placed_and_relayed_to_rem(
     assert_eq!(command["args"]["longitude"], -63.0);
     std::fs::remove_file(db_path).expect("cleanup db");
 }
+
+#[test]
+fn topic_commands_label_relays_and_let_a_member_leave() {
+    let state = durable_inbound_test_state(&temp_db(), "hub-source");
+    let alpha = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
+    let bravo = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
+    let mut seq = 0;
+    let mut send = |source: &str, command_type: &str, args: Value| {
+        seq += 1;
+        apply_daemon_messages(
+            &state,
+            json!([{
+                "id": format!("topic-command-{seq}"),
+                "direction": "in",
+                "source": source,
+                "destination": "hub-source",
+                "content": "",
+                "fields": {"9": [{
+                    "command_id": format!("topic-cmd-{seq}"),
+                    "command_type": command_type,
+                    "args": args
+                }]},
+                "timestamp": 1_775_000_000 + seq,
+                "title": ""
+            }]),
+        );
+    };
+    for topic in ["ops", "logistics"] {
+        send(
+            alpha,
+            "topic.create",
+            json!({"TopicID": topic, "TopicName": topic, "TopicPath": topic}),
+        );
+        send(alpha, "topic.subscribe", json!({"TopicID": topic}));
+        send(bravo, "topic.subscribe", json!({"TopicID": topic}));
+    }
+    send(
+        alpha,
+        "mission.message.send",
+        json!({"TopicID": "ops", "content": "hello ops"}),
+    );
+
+    let relayed = pending_broker_requests(&state_db(&state))
+        .into_iter()
+        .filter(|r| r["destination"] == bravo && r["fields"]["TopicID"] == "ops")
+        .collect::<Vec<_>>();
+    let relay = single(relayed);
+    assert_eq!(relay["fields"]["SenderID"], alpha);
+    assert!(
+        relay["content"]
+            .as_str()
+            .is_some_and(|c| c.contains("hello ops"))
+    );
+
+    send(bravo, "topic.unsubscribe", json!({"TopicID": "ops"}));
+    let snapshot = r3akt_rch_core::RchSqliteStore::open(state_db(&state))
+        .expect("store")
+        .load_snapshot()
+        .expect("snapshot")
+        .expect("saved snapshot");
+    let bravo_topics = snapshot
+        .subscribers
+        .iter()
+        .filter(|s| s.node_id == bravo)
+        .map(|s| s.topic_id.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(bravo_topics, ["logistics"]);
+}
