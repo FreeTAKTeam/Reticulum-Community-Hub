@@ -222,3 +222,67 @@ fn sqlite_migration_preserves_existing_subscriber_payloads() {
     drop(store);
     let _ = std::fs::remove_file(db_path);
 }
+
+#[test]
+fn subscriber_delete_and_self_unsubscribe_respect_topic_id() {
+    let mut core = RchCore::new();
+    for topic in ["alerts", "ops"] {
+        core.handle_command(&command(
+            "topic.create",
+            json!({ "topic_id": topic, "topic_path": topic, "topic_name": topic }),
+        ));
+        core.handle_command(&command(
+            "topic.subscribe",
+            json!({ "topic_id": topic, "destination": "dest-9" }),
+        ));
+        core.handle_command(&command("topic.subscribe", json!({ "topic_id": topic })));
+    }
+
+    // Several subscriptions and no TopicID: refuse instead of guessing.
+    let ambiguous = core.handle_mission_sync_command(&command(
+        "topic.subscriber.delete",
+        json!({ "subscriber_id": "dest-9" }),
+    ));
+    assert_eq!(
+        ambiguous[1].results_field().expect("rejected")["status"],
+        "rejected"
+    );
+    let deleted = core.handle_mission_sync_command(&command(
+        "topic.subscriber.delete",
+        json!({ "subscriber_id": "dest-9", "TopicID": "ops" }),
+    ));
+    assert_eq!(
+        deleted[1].results_field().expect("result")["result"]["TopicID"],
+        "ops"
+    );
+    assert!(
+        core.subscribers("ops")
+            .iter()
+            .all(|s| s.node_id != "dest-9")
+    );
+    assert!(
+        core.subscribers("alerts")
+            .iter()
+            .any(|s| s.node_id == "dest-9")
+    );
+
+    // A member leaves one topic with only the topic.subscribe capability.
+    core.set_authorization_required(true);
+    core.grant_identity_capability("abcdef", "topic.subscribe");
+    let left = core
+        .handle_mission_sync_command(&command("UnsubscribeTopic", json!({ "TopicID": "ops" })));
+    assert_eq!(
+        left[1].event_field().expect("event")["event_type"],
+        "mission.topic.unsubscribed"
+    );
+    assert!(core.subscribers("ops").is_empty());
+    assert_eq!(core.subscribers("alerts").len(), 2);
+    let again = core.handle_mission_sync_command(&command(
+        "topic.unsubscribe",
+        json!({ "TopicID": "ops" }),
+    ));
+    assert_eq!(
+        again[1].results_field().expect("rejected")["reason_code"],
+        "not_found"
+    );
+}

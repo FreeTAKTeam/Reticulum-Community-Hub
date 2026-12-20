@@ -4839,6 +4839,8 @@ impl RchCore {
             | "CreateSubscriber"
             | "AddSubscriber"
             | "topic.subscribe"
+            | "UnsubscribeTopic"
+            | "topic.unsubscribe"
             | "topic.subscriber.patch"
             | "topic.subscriber.delete"
             | "mission.message.send"
@@ -5033,6 +5035,7 @@ impl RchCore {
                     }),
                 )))
             }
+            "UnsubscribeTopic" | "topic.unsubscribe" => self.unsubscribe_sender(command).map(Some),
             "topic.subscriber.patch" => {
                 let subscriber = self.patch_subscriber_from_args(&command.args)?;
                 Ok(Some(Self::event(
@@ -8903,9 +8906,7 @@ impl RchCore {
         command: &MissionCommandEnvelope,
         args: &Value,
     ) -> Result<(String, String, Option<i64>, Value), RchCoreError> {
-        let topic_id = required_text(args, &["topic_id", "TopicID", "topic_path", "TopicPath"])?;
-        let topic_id = normalize_topic_id(Some(&topic_id))
-            .ok_or_else(|| RchCoreError::InvalidPayload("TopicID is required".to_string()))?;
+        let topic_id = Self::topic_id_arg(args)?;
         let subscriber_id = optional_text(
             args,
             &[
@@ -9014,24 +9015,6 @@ impl RchCore {
         self.subscribers.remove(&existing_key);
         self.subscribers.insert(updated_key, subscriber.clone());
         Ok(subscriber)
-    }
-
-    fn delete_subscriber_from_args(
-        &mut self,
-        args: &Value,
-    ) -> Result<SubscriberRecord, RchCoreError> {
-        let subscriber_id = required_text(args, &["subscriber_id", "SubscriberID", "id", "ID"])?;
-        let subscriber_id = normalize_subscriber_node_id(Some(&subscriber_id))
-            .ok_or_else(|| RchCoreError::InvalidPayload("SubscriberID is required".to_string()))?;
-        let key = self
-            .subscribers
-            .keys()
-            .find(|(node_id, _)| node_id == &subscriber_id)
-            .cloned()
-            .ok_or(RchCoreError::TopicNotFound)?;
-        self.subscribers
-            .remove(&key)
-            .ok_or(RchCoreError::TopicNotFound)
     }
 
     fn record_message(
@@ -10131,6 +10114,8 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "CreateSubscriber"
             | "AddSubscriber"
             | "topic.subscribe"
+            | "UnsubscribeTopic"
+            | "topic.unsubscribe"
             | "topic.subscriber.patch"
             | "topic.subscriber.delete"
             | "mission.message.send"
@@ -10261,9 +10246,8 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         "CreateTopic" | "topic.create" => Some("topic.create"),
         "topic.patch" | "topic.subscriber.patch" => Some("topic.write"),
         "topic.delete" | "topic.subscriber.delete" => Some("topic.delete"),
-        "SubscribeTopic" | "CreateSubscriber" | "AddSubscriber" | "topic.subscribe" => {
-            Some("topic.subscribe")
-        }
+        "SubscribeTopic" | "CreateSubscriber" | "AddSubscriber" | "topic.subscribe"
+        | "UnsubscribeTopic" | "topic.unsubscribe" => Some("topic.subscribe"),
         "mission.message.send" | "PublishMessage" => Some("mission.message.send"),
         _ => None,
     }
@@ -16696,6 +16680,7 @@ mod tests {
 
 mod atomic_reconcile;
 mod durable_inbox;
+mod topic_unsubscribe;
 pub use durable_inbox::{
     DurableOutboundIntent, InboxBatch, InboxCheckpoint, InboxEvent, RchConsumerLease,
 };

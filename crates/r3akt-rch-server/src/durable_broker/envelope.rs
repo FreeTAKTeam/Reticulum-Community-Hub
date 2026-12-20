@@ -128,6 +128,7 @@ fn apply_envelope_payload(
             }
             for message in generated {
                 let mut message = OutboundMessageRecord::from(message);
+                outgoing::label_topic_relay(&mut message, envelope);
                 message.message_id = sha256_lower_hex(
                     serde_json::to_vec(&("inbound-command", &source, &logical))
                         .map_err(|e| ApiError::Internal(e.to_string()))?
@@ -411,11 +412,11 @@ fn apply_envelope_payload(
                     client.nickname.as_deref(),
                     envelope.source.as_str(),
                 );
-                let fields = if message.attachments.is_empty() {
-                    json!({})
-                } else {
-                    json!({LXMF_FIELD_ATTACHMENTS_PUBLIC_KEY.to_string():message.attachments.iter().map(|a|json!({"name":a.name,"data":format!("base64:{}",BASE64_STANDARD.encode(&a.data))})).collect::<Vec<_>>()})
-                };
+                let labels = outgoing::topic_relay_labels(envelope);
+                let mut fields = labels.clone();
+                if !message.attachments.is_empty() {
+                    fields[LXMF_FIELD_ATTACHMENTS_PUBLIC_KEY.to_string()] = message.attachments.iter().map(|a|json!({"name":a.name,"data":format!("base64:{}",BASE64_STANDARD.encode(&a.data))})).collect::<Vec<_>>().into();
+                }
                 if destinations.len() > 256
                     || fields
                         .to_string()
@@ -433,7 +434,7 @@ fn apply_envelope_payload(
                         .iter()
                         .any(|c| c.identity.eq_ignore_ascii_case(destination) && c.text_only)
                     {
-                        json!({})
+                        labels.clone()
                     } else {
                         fields.clone()
                     };
