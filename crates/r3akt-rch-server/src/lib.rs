@@ -2255,6 +2255,10 @@ fn create_app_router(state: AppState) -> Router {
                 .put(assign_r3akt_mission_access)
                 .delete(revoke_r3akt_mission_access),
         )
+        .route(
+            "/api/r3akt/rights/batch",
+            get(method_not_allowed).post(atomic_reconcile::apply_r3akt_rights_batch),
+        )
         .route("/api/r3akt/events", get(list_r3akt_domain_events))
         .route("/api/r3akt/snapshots", get(list_r3akt_domain_snapshots))
         .route("/api/r3akt/kill-switch/status", get(kill_switch_status))
@@ -2380,6 +2384,10 @@ fn create_app_router(state: AppState) -> Router {
         .route(
             "/api/r3akt/assignments",
             get(list_r3akt_assignments).post(upsert_r3akt_assignment),
+        )
+        .route(
+            "/api/r3akt/assignments/assign",
+            get(method_not_allowed).post(atomic_reconcile::assign_r3akt_task_with_asset),
         )
         .route(
             "/api/r3akt/assignments/{assignment_uid}/assets/{asset_uid}",
@@ -7141,6 +7149,13 @@ fn openapi_document() -> Value {
                     "Mission access deletion result."
                 )
             },
+            "/api/r3akt/rights/batch": {
+                "post": openapi_object_response_operation(
+                    Vec::new(),
+                    Some(openapi_freeform_json_request_body(true)),
+                    "Atomically applied mission access and operation right changes."
+                )
+            },
             "/api/r3akt/events": {
                 "get": openapi_array_response_operation(
                     vec![openapi_typed_query_parameter("limit", "integer")],
@@ -7482,6 +7497,13 @@ fn openapi_document() -> Value {
                     "R3aktMissionTaskAssignmentUpsertRequest",
                     "R3aktMissionTaskAssignment",
                     "Assignment record."
+                )
+            },
+            "/api/r3akt/assignments/assign": {
+                "post": openapi_object_response_operation(
+                    Vec::new(),
+                    Some(openapi_freeform_json_request_body(true)),
+                    "Atomically provisioned asset (when omitted) and mission task assignment."
                 )
             },
             "/api/r3akt/assignments/{assignment_uid}/assets": {
@@ -9116,6 +9138,7 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "mission.registry.task_skill_requirement.upsert",
     "mission.registry.task_skill_requirement.list",
     "mission.registry.assignment.upsert",
+    "mission.registry.assignment.assign_with_asset",
     "mission.registry.assignment.list",
     "mission.registry.assignment.asset.set",
     "mission.registry.assignment.asset.link",
@@ -9124,6 +9147,7 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "mission.registry.rights.mission_access.assign",
     "mission.registry.rights.mission_access.list",
     "mission.registry.rights.mission_access.revoke",
+    "mission.registry.rights.batch.apply",
     "ListTopic",
     "topic.list",
     "CreateTopic",
@@ -23186,6 +23210,7 @@ mod tests {
             ("/api/r3akt/assets/{asset_uid}", "get"),
             ("/api/r3akt/assignments", "get"),
             ("/api/r3akt/assignments", "post"),
+            ("/api/r3akt/assignments/assign", "post"),
             ("/api/r3akt/assignments/{assignment_uid}/assets", "put"),
             (
                 "/api/r3akt/assignments/{assignment_uid}/assets/{asset_uid}",
@@ -23230,6 +23255,7 @@ mod tests {
                 "delete",
             ),
             ("/api/r3akt/missions/{mission_uid}/zones/{zone_id}", "put"),
+            ("/api/r3akt/rights/batch", "post"),
             ("/api/r3akt/rights/definitions", "get"),
             ("/api/r3akt/rights/grants", "delete"),
             ("/api/r3akt/rights/grants", "get"),

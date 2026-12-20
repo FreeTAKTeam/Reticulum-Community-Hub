@@ -121,3 +121,42 @@ pub(super) async fn replace_r3akt_team_member_clients(
     )
     .map(Json)
 }
+
+pub(super) async fn apply_r3akt_rights_batch(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    if state.sqlite_path.is_none() {
+        return Err(ApiError::ServiceUnavailable(
+            "R3AKT HTTP writes unavailable".to_string(),
+        ));
+    }
+    if !body.is_object() {
+        return Err(ApiError::BadRequest(
+            "rights batch payload must be a JSON object".to_string(),
+        ));
+    }
+    r3akt_command(&state, "mission.registry.rights.batch.apply", body).map(Json)
+}
+
+pub(super) async fn assign_r3akt_task_with_asset(
+    State(state): State<AppState>,
+    Json(body): Json<Value>,
+) -> Result<Json<Value>, ApiError> {
+    if state.sqlite_path.is_none() {
+        return Err(ApiError::ServiceUnavailable(
+            "R3AKT HTTP writes unavailable".to_string(),
+        ));
+    }
+    if !body.is_object() {
+        return Err(ApiError::BadRequest(
+            "assignment payload must be a JSON object".to_string(),
+        ));
+    }
+    r3akt_command(
+        &state,
+        "mission.registry.assignment.assign_with_asset",
+        body,
+    )
+    .map(Json)
+}

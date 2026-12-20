@@ -1,23 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const postMock = vi.fn();
 const putMock = vi.fn();
 const delMock = vi.fn();
+const requestMock = vi.fn();
 
 vi.mock("./client", () => ({
   get: vi.fn(),
-  post: vi.fn(),
+  post: (...args: unknown[]) => postMock(...args),
   patch: vi.fn(),
   put: (...args: unknown[]) => putMock(...args),
-  del: (...args: unknown[]) => delMock(...args)
+  del: (...args: unknown[]) => delMock(...args),
+  request: (...args: unknown[]) => requestMock(...args)
 }));
 
-import { reconcileMissionZones } from "./missions";
+import { assignMissionTaskWithAsset, reconcileMissionZones } from "./missions";
+import { applyRightsBatch } from "./rights";
 import { reconcileTeamMemberClients } from "./teams";
 
 describe("atomic reconciliation API wrappers", () => {
   beforeEach(() => {
+    postMock.mockReset();
     putMock.mockReset();
     delMock.mockReset();
+    requestMock.mockReset();
   });
 
   it("reconcileMissionZones prefers atomic PUT /zones", async () => {
@@ -83,5 +89,106 @@ describe("atomic reconciliation API wrappers", () => {
     });
     expect(putMock).toHaveBeenNthCalledWith(2, "/api/r3akt/team-members/tm-1/clients/c-2");
     expect(delMock).toHaveBeenCalledWith("/api/r3akt/team-members/tm-1/clients/c-1");
+  });
+
+  it("applyRightsBatch prefers atomic POST /api/r3akt/rights/batch", async () => {
+    postMock.mockResolvedValueOnce({ applied_mission_access: [{}], applied_grants: [{}] });
+
+    await applyRightsBatch({
+      mission_access_changes: [
+        {
+          action: "assign",
+          mission_uid: "m-1",
+          subject_type: "team_member",
+          subject_id: "tm-1",
+          role: "MISSION_OWNER"
+        }
+      ],
+      grant_changes: [
+        {
+          action: "grant",
+          subject_type: "team_member",
+          subject_id: "tm-1",
+          operation: "mission.registry.log.read",
+          scope_type: "mission",
+          scope_id: "m-1"
+        }
+      ]
+    });
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(postMock).toHaveBeenCalledWith("/api/r3akt/rights/batch", expect.any(Object));
+    expect(putMock).not.toHaveBeenCalled();
+    expect(requestMock).not.toHaveBeenCalled();
+  });
+
+  it("applyRightsBatch falls back to legacy PUT/DELETE calls on 404", async () => {
+    postMock.mockRejectedValueOnce(Object.assign(new Error("Not Found"), { status: 404 }));
+    putMock.mockResolvedValue({});
+    requestMock.mockResolvedValue(undefined);
+
+    await applyRightsBatch({
+      mission_access_changes: [
+        {
+          action: "revoke",
+          mission_uid: "m-1",
+          subject_type: "team_member",
+          subject_id: "tm-1"
+        }
+      ],
+      grant_changes: [
+        {
+          action: "grant",
+          subject_type: "team_member",
+          subject_id: "tm-1",
+          operation: "mission.registry.log.read",
+          scope_type: "global"
+        }
+      ]
+    });
+
+    expect(requestMock).toHaveBeenCalledWith("/api/r3akt/rights/mission-access", expect.objectContaining({ method: "DELETE" }));
+    expect(putMock).toHaveBeenCalledWith("/api/r3akt/rights/grants", expect.objectContaining({ operation: "mission.registry.log.read" }));
+  });
+
+  it("assignMissionTaskWithAsset prefers atomic POST /api/r3akt/assignments/assign", async () => {
+    postMock.mockResolvedValueOnce({
+      asset: { asset_uid: "a-1", name: "ASSET-1" },
+      assignment: { assignment_uid: "asgn-1", assets: ["a-1"] }
+    });
+
+    const result = await assignMissionTaskWithAsset({
+      mission_uid: "m-1",
+      task_uid: "t-1",
+      team_member_uid: "tm-1",
+      team_member_rns_identity: "aa11",
+      default_asset_name: "ASSET-1"
+    });
+
+    expect(postMock).toHaveBeenCalledTimes(1);
+    expect(postMock).toHaveBeenCalledWith("/api/r3akt/assignments/assign", expect.objectContaining({ mission_uid: "m-1" }));
+    expect(result.asset?.asset_uid).toBe("a-1");
+    expect(result.assignment.assignment_uid).toBe("asgn-1");
+  });
+
+  it("assignMissionTaskWithAsset falls back to legacy 2-step asset+assignment on 404", async () => {
+    postMock
+      .mockRejectedValueOnce(Object.assign(new Error("Not Found"), { status: 404 }))
+      .mockResolvedValueOnce({ asset_uid: "a-legacy", name: "ASSET-LEGACY" })
+      .mockResolvedValueOnce({ assignment_uid: "asgn-legacy", assets: ["a-legacy"] });
+
+    const result = await assignMissionTaskWithAsset({
+      mission_uid: "m-1",
+      task_uid: "t-1",
+      team_member_uid: "tm-1",
+      team_member_rns_identity: "aa11",
+      default_asset_name: "ASSET-LEGACY"
+    });
+
+    expect(postMock).toHaveBeenNthCalledWith(1, "/api/r3akt/assignments/assign", expect.any(Object));
+    expect(postMock).toHaveBeenNthCalledWith(2, "/api/r3akt/assets", expect.objectContaining({ name: "ASSET-LEGACY" }));
+    expect(postMock).toHaveBeenNthCalledWith(3, "/api/r3akt/assignments", expect.objectContaining({ assets: ["a-legacy"] }));
+    expect(result.asset?.asset_uid).toBe("a-legacy");
+    expect(result.assignment.assignment_uid).toBe("asgn-legacy");
   });
 });

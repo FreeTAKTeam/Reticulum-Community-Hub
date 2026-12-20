@@ -157,6 +157,73 @@ export const upsertMissionAssignment = (payload: {
   notes?: string;
 }): Promise<AssignmentRaw> => post<AssignmentRaw>(endpoints.r3aktAssignments, payload);
 
+export interface AssignMissionTaskWithAssetResult {
+  asset: AssetRaw | null;
+  assignment: AssignmentRaw;
+}
+
+/**
+ * Atomically provisions a default FIELD_UNIT asset (when `asset_uid` is omitted) and upserts the
+ * mission task assignment in one Rust transaction. Falls back to the legacy 2-step flow only on
+ * HTTP 404/405 (Python RCH 2.9.x compatibility).
+ */
+export const assignMissionTaskWithAsset = async (payload: {
+  assignment_uid?: string;
+  mission_uid: string;
+  task_uid: string;
+  team_member_uid?: string;
+  team_member_rns_identity: string;
+  asset_uid?: string;
+  default_asset_name?: string;
+  status?: string;
+  notes?: string;
+}): Promise<AssignMissionTaskWithAssetResult> => {
+  try {
+    const response = await post<{ asset?: AssetRaw | null; assignment: AssignmentRaw }>(
+      `${endpoints.r3aktAssignments}/assign`,
+      payload
+    );
+    return {
+      asset: response.asset ?? null,
+      assignment: response.assignment
+    };
+  } catch (error) {
+    const status = (error as { status?: number } | null)?.status;
+    if (status !== 404 && status !== 405) {
+      throw error;
+    }
+  }
+
+  let createdAsset: AssetRaw | null = null;
+  let resolvedAssetUid = payload.asset_uid?.trim() ?? "";
+  if (!resolvedAssetUid) {
+    const assetPayload: Record<string, unknown> = {
+      name: payload.default_asset_name ?? "ASSET-FIELD",
+      asset_type: "FIELD_UNIT",
+      status: "AVAILABLE"
+    };
+    if (payload.team_member_uid) {
+      assetPayload.team_member_uid = payload.team_member_uid;
+    }
+    createdAsset = await deployMissionAsset(assetPayload);
+    resolvedAssetUid = String(createdAsset.asset_uid ?? "").trim();
+    if (!resolvedAssetUid) {
+      throw new Error("No mission asset is available");
+    }
+  }
+
+  const assignment = await upsertMissionAssignment({
+    assignment_uid: payload.assignment_uid,
+    mission_uid: payload.mission_uid,
+    task_uid: payload.task_uid,
+    team_member_rns_identity: payload.team_member_rns_identity,
+    assets: [resolvedAssetUid],
+    status: payload.status ?? "PENDING",
+    notes: payload.notes
+  });
+  return { asset: createdAsset, assignment };
+};
+
 export const joinChecklist = (checklistUid: string, sourceIdentity: string): Promise<ChecklistRaw> =>
   post<ChecklistRaw>(`${endpoints.checklists}/${checklistUid}/join`, { source_identity: sourceIdentity });
 

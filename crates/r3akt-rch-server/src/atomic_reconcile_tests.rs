@@ -227,5 +227,161 @@ async fn atomic_replace_mission_zones_and_team_member_clients_http() {
     let payload: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
     assert_eq!(payload["client_identities"], json!(["client-1", "client-2"]));
 
+    // Atomic rights batch apply (valid + invalid atomic rollback)
+    let bad_batch = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/r3akt/rights/batch")
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"mission_access_changes":[{"action":"assign","mission_uid":"m-http-atomic","subject_type":"team_member","subject_id":"member-http","role":"MISSION_OWNER"}],"grant_changes":[{"action":"invalid","subject_type":"team_member","subject_id":"member-http","operation":"mission.registry.log.read","scope_type":"global"}]}"#,
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(bad_batch.status(), StatusCode::BAD_REQUEST);
+
+    let ok_batch = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/r3akt/rights/batch")
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"mission_access_changes":[{"action":"assign","mission_uid":"m-http-atomic","subject_type":"team_member","subject_id":"member-http","role":"MISSION_OWNER"}],"grant_changes":[{"action":"grant","subject_type":"team_member","subject_id":"member-http","operation":"mission.registry.log.read","scope_type":"mission","scope_id":"m-http-atomic"}]}"#,
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(ok_batch.status(), StatusCode::OK);
+    let batch_bytes = ok_batch
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let batch_payload: serde_json::Value = serde_json::from_slice(&batch_bytes).expect("json");
+    assert_eq!(
+        batch_payload["applied_mission_access"]
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
+    assert_eq!(
+        batch_payload["applied_grants"].as_array().map(Vec::len),
+        Some(1)
+    );
+
+    // Atomic assignment with missing task fails atomically (no orphaned asset).
+    let bad_assign_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/r3akt/assignments/assign")
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"mission_uid":"m-http-atomic","task_uid":"missing-task","team_member_uid":"member-http","team_member_rns_identity":"bb22","default_asset_name":"ORPHAN-HTTP"}"#,
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(bad_assign_res.status(), StatusCode::NOT_FOUND);
+
+    // Create checklist + task, then run atomic assignment with auto-asset provisioning.
+    let cl_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/checklists")
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"name":"HTTP Checklist","mission_uid":"m-http-atomic","created_by_team_member_rns_identity":"bb22","columns":[{"column_name":"Due","column_type":"RELATIVE_TIME","column_editable":false,"is_removable":false,"system_key":"DUE_RELATIVE_DTG"},{"column_name":"Task","column_type":"SHORT_STRING"}]}"#,
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(cl_res.status(), StatusCode::OK);
+    let cl_bytes = cl_res.into_body().collect().await.expect("body").to_bytes();
+    let cl_payload: serde_json::Value = serde_json::from_slice(&cl_bytes).expect("json");
+    let checklist_uid = cl_payload["uid"].as_str().expect("checklist uid");
+
+    let task_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri(format!("/checklists/{checklist_uid}/tasks"))
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"number":1,"legacy_value":"Check link"}"#))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(task_res.status(), StatusCode::OK);
+    let task_bytes = task_res
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let task_payload: serde_json::Value = serde_json::from_slice(&task_bytes).expect("json");
+    let task_uid = task_payload["tasks"][0]["task_uid"]
+        .as_str()
+        .expect("task_uid")
+        .to_string();
+
+    let assign_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/r3akt/assignments/assign")
+                .header("X-API-Key", "secret")
+                .header(axum::http::header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "mission_uid": "m-http-atomic",
+                        "task_uid": task_uid,
+                        "team_member_uid": "member-http",
+                        "team_member_rns_identity": "bb22",
+                        "default_asset_name": "ASSET-HTTP"
+                    })
+                    .to_string(),
+                ))
+                .expect("req"),
+        )
+        .await
+        .expect("res");
+    assert_eq!(assign_res.status(), StatusCode::OK);
+    let assign_bytes = assign_res
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let assign_payload: serde_json::Value = serde_json::from_slice(&assign_bytes).expect("json");
+    let provisioned_uid = assign_payload["asset"]["asset_uid"]
+        .as_str()
+        .expect("provisioned asset uid");
+    assert_eq!(assign_payload["asset"]["name"], "ASSET-HTTP");
+    assert_eq!(
+        assign_payload["assignment"]["assets"],
+        json!([provisioned_uid])
+    );
+
     let _cleanup = std::fs::remove_dir_all(test_dir);
 }
