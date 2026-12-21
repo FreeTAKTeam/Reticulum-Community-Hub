@@ -12,6 +12,11 @@ pub use crate::marker_picture::MarkerPicture;
 use crate::symbols;
 use crate::time::iso8601_from_unix_ms;
 
+/// How long a marker stays current after its last change when it was not
+/// given a lifetime of its own: one day. After that it is stale, and maps
+/// stop drawing it until it is moved, renamed or replaced.
+pub const DEFAULT_MARKER_LIFETIME_MS: i64 = 24 * 60 * 60 * 1000;
+
 /// A persisted point marker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MarkerRecord {
@@ -31,6 +36,11 @@ pub struct MarkerRecord {
     /// predate it, so the stored layout stays readable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub picture: Option<MarkerPicture>,
+    /// When the marker goes stale, if it was given its own lifetime. Absent
+    /// means [`DEFAULT_MARKER_LIFETIME_MS`] after the last change, which
+    /// also covers stored rows that predate it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_ts_ms: Option<i64>,
 }
 
 /// Validation failures. Display strings are part of the RCH API contract.
@@ -194,24 +204,57 @@ impl MarkerRecord {
             created_ts_ms: now_ms,
             updated_ts_ms: now_ms,
             picture: None,
+            stale_ts_ms: None,
         }
+    }
+
+    /// Gives the marker its own lifetime, counted from its last change.
+    /// Zero keeps the default lifetime.
+    pub fn set_lifetime(&mut self, lifetime_ms: i64) {
+        self.stale_ts_ms =
+            (lifetime_ms > 0).then(|| self.updated_ts_ms.saturating_add(lifetime_ms));
+    }
+
+    /// When the marker goes stale (Unix ms).
+    #[must_use]
+    pub fn stale_at_ms(&self) -> i64 {
+        self.stale_ts_ms.unwrap_or_else(|| {
+            self.updated_ts_ms
+                .saturating_add(DEFAULT_MARKER_LIFETIME_MS)
+        })
+    }
+
+    /// Whether the marker has gone stale by `now_ms`.
+    #[must_use]
+    pub fn is_stale(&self, now_ms: i64) -> bool {
+        self.stale_at_ms() <= now_ms
+    }
+
+    /// Records a change at `now_ms`. A marker's lifetime restarts with every
+    /// change, so a marker that is kept up to date stays on the map.
+    pub fn touch(&mut self, now_ms: i64) {
+        if let Some(stale) = self.stale_ts_ms {
+            let lifetime = stale.saturating_sub(self.updated_ts_ms);
+            self.stale_ts_ms = Some(now_ms.saturating_add(lifetime));
+        }
+        self.updated_ts_ms = now_ms;
     }
 
     /// Moves the marker.
     pub fn move_to(&mut self, position: Position, now_ms: i64) {
         self.lat = position.lat;
         self.lon = position.lon;
-        self.updated_ts_ms = now_ms;
+        self.touch(now_ms);
     }
 
     /// Renames the marker with an already validated name.
     pub fn rename(&mut self, name: String, now_ms: i64) {
         self.name = name;
-        self.updated_ts_ms = now_ms;
+        self.touch(now_ms);
     }
 
     /// The RCH marker API representation (`/api/markers`, mission events).
-    /// Markers have no stored expiry, so no `stale_at` is emitted.
+    /// `stale_at` is when the marker stops being drawn on maps.
     #[must_use]
     pub fn api_value(&self) -> Value {
         let updated_at = iso8601_from_unix_ms(self.updated_ts_ms);
@@ -225,6 +268,7 @@ impl MarkerRecord {
             "notes": self.notes,
             "position": { "lat": self.lat, "lon": self.lon },
             "time": updated_at,
+            "stale_at": iso8601_from_unix_ms(self.stale_at_ms()),
             "created_at": iso8601_from_unix_ms(self.created_ts_ms),
             "updated_at": updated_at,
         });

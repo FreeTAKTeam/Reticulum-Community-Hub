@@ -14750,7 +14750,7 @@ async fn create_marker_with_key(
     let symbol = r3akt_map_core::marker::marker_symbol(&payload.symbol).map_err(unprocessable)?;
     // The HTTP contract keeps the category text as given, defaulting to the symbol.
     let category = normalize_optional_text(payload.category).unwrap_or_else(|| symbol.clone());
-    let marker = MarkerRecord::create(
+    let mut marker = MarkerRecord::create(
         r3akt_map_core::MarkerDraft {
             marker_type,
             symbol,
@@ -14763,6 +14763,10 @@ async fn create_marker_with_key(
         Uuid::new_v4().to_string(),
         unix_now_ms(),
     );
+    // `ttl_seconds` gives the marker its own lifetime; absent or 0 keeps the default.
+    if let Some(ttl_seconds) = payload.ttl_seconds {
+        marker.set_lifetime(i64::try_from(ttl_seconds.saturating_mul(1000)).unwrap_or(i64::MAX));
+    }
     let (marker, created) = marker_idempotency::persist(&state, marker, key.as_deref())?;
     if created {
         record_marker_activity_after_commit(&state, "marker.created", &marker);
@@ -26603,7 +26607,14 @@ mod tests {
         assert_eq!(payload[0]["object_destination_hash"], marker_id);
         assert_eq!(payload[0]["name"], "Alpha");
         assert_eq!(payload[0]["position"], json!({"lat": 45.1, "lon": -63.2}));
-        assert!(payload[0].get("stale_at").is_none());
+        // Markers go stale one day after their last change unless given a lifetime.
+        let ms = |value: &serde_json::Value| {
+            crate::unix_ms_from_iso8601(value.as_str().expect("timestamp")).expect("timestamp")
+        };
+        assert_eq!(
+            ms(&payload[0]["stale_at"]) - ms(&payload[0]["updated_at"]),
+            r3akt_map_core::marker::DEFAULT_MARKER_LIFETIME_MS
+        );
 
         let alias_created = app
             .clone()
@@ -26717,7 +26728,13 @@ mod tests {
             .find(|entry| entry["object_destination_hash"] == marker_id)
             .expect("persisted marker");
         assert_eq!(persisted_marker["name"], "Bravo");
-        assert!(persisted_marker.get("stale_at").is_none());
+        let ms = |value: &serde_json::Value| {
+            crate::unix_ms_from_iso8601(value.as_str().expect("timestamp")).expect("timestamp")
+        };
+        assert_eq!(
+            ms(&persisted_marker["stale_at"]) - ms(&persisted_marker["updated_at"]),
+            r3akt_map_core::marker::DEFAULT_MARKER_LIFETIME_MS
+        );
         assert_eq!(
             persisted_marker["position"],
             json!({"lat": 46.0, "lon": -64.0})
@@ -30884,6 +30901,7 @@ mod tests {
                         created_ts_ms: 1_778_000_000_000,
                         updated_ts_ms: 1_778_000_000_000,
                         picture: None,
+                        stale_ts_ms: None,
                     },
                     "source-destination",
                 ),
@@ -39122,6 +39140,7 @@ mod tests {
 
     include!("atomic_reconcile_tests.rs");
     include!("topic_diagnostics_tests.rs");
+    include!("marker_lifetime_tests.rs");
 }
 
 mod atomic_reconcile;

@@ -6,8 +6,20 @@ use uuid::Uuid;
 
 use super::{
     EventEnvelope, MarkerRecord, MissionCommandEnvelope, RchCore, RchCoreError, normalize_hash,
-    optional_text, required_f64, required_text, utc_now_ms,
+    optional_i64, optional_text, required_f64, required_text, utc_now_ms,
 };
+
+/// The marker's own lifetime from `ttl_seconds`, in milliseconds; absent or
+/// zero keeps the default lifetime.
+fn lifetime_ms_from_args(args: &Value) -> Result<Option<i64>, RchCoreError> {
+    match optional_i64(args, "ttl_seconds")? {
+        Some(seconds) if seconds < 0 => Err(RchCoreError::InvalidPayload(
+            "ttl_seconds must be greater than or equal to 0".to_string(),
+        )),
+        Some(seconds) => Ok(Some(seconds.saturating_mul(1000))),
+        None => Ok(None),
+    }
+}
 
 /// The validated `picture` object of a create, keyed by the LXMF message ID
 /// the transport recorded as `_lxmf_message_id` (the picture ID).
@@ -113,6 +125,7 @@ impl RchCore {
             origin_rch: normalize_hash(Some(&command.source.rns_identity)).unwrap_or_default(),
         };
         let picture = picture_from_args(args)?;
+        let lifetime_ms = lifetime_ms_from_args(args)?;
         let local_id = Uuid::new_v4().simple().to_string();
         // A client-supplied identifier keeps one canonical ID across REM and
         // RCH replicas; repeating the same create is a replay, not a duplicate.
@@ -122,7 +135,10 @@ impl RchCore {
                     "picture markers require object_destination_hash".to_string(),
                 ));
             }
-            let marker = MarkerRecord::create(draft, local_id, utc_now_ms());
+            let mut marker = MarkerRecord::create(draft, local_id, utc_now_ms());
+            if let Some(lifetime_ms) = lifetime_ms {
+                marker.set_lifetime(lifetime_ms);
+            }
             self.markers
                 .insert(marker.object_destination_hash.clone(), marker.clone());
             return Ok(marker);
@@ -130,6 +146,9 @@ impl RchCore {
         let id = marker::object_destination_hash(&raw_id)?;
         let mut marker = MarkerRecord::create_with_id(draft, id.clone(), local_id, utc_now_ms());
         marker.picture = picture;
+        if let Some(lifetime_ms) = lifetime_ms {
+            marker.set_lifetime(lifetime_ms);
+        }
         if let Some(existing) = self.markers.get(&id) {
             return if r3akt_map_core::idempotency::same_creation(existing, &marker) {
                 Ok(existing.clone())
@@ -180,7 +199,7 @@ impl RchCore {
         let now = utc_now_ms();
         match name {
             Some(name) => marker.rename(name, now),
-            None => marker.updated_ts_ms = now,
+            None => marker.touch(now),
         }
         Ok(marker.clone())
     }
