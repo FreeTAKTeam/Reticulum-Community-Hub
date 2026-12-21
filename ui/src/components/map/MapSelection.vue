@@ -8,14 +8,22 @@ import { useToastStore } from "../../stores/toasts";
 import BaseButton from "../BaseButton.vue";
 
 // Shift+drag selects every marker and event in a box; Shift+click adds or removes one.
-const props = defineProps<{ map: MapLibreMap | null }>();
-const emit = defineEmits<{ (event: "deleted", value: { markers: number; events: number }): void }>();
+// Select mode (the toolbar's Select button) does the same without Shift, and a click
+// or tap toggles one item. A folded group selects every marker or event inside it.
+const props = defineProps<{ map: MapLibreMap | null; active?: boolean }>();
+const emit = defineEmits<{
+  (event: "deleted", value: { markers: number; events: number }): void;
+  (event: "update:active", value: boolean): void;
+}>();
 
 type Kind = "marker" | "event";
 interface Picked { kind: Kind; id: string; lon: number; lat: number }
 
 const MARKER_LAYER = "operator-marker-layer";
 const EVENT_LAYER = "rch-events-point";
+// Folded groups, and the kind of item their source holds.
+const GROUP_LAYERS = ["operator-marker-clusters", "rch-events-clusters"];
+const GROUP_KINDS: Record<string, Kind> = { "operator-markers": "marker", "rch-events": "event" };
 const SOURCE = "map-selection";
 const LAYER = "map-selection-ring";
 // Below this drag distance (px) the gesture is a Shift+click on one item.
@@ -40,12 +48,29 @@ const summary = computed(() => {
   return parts.join(", ");
 });
 
-const pick = (feature: MapGeoJSONFeature): Picked | null => {
-  const kind: Kind = feature.layer.id === EVENT_LAYER ? "event" : "marker";
+const toPicked = (kind: Kind, feature: GeoJSON.Feature): Picked | null => {
   const id = String(feature.properties?.[kind === "event" ? "uid" : "id"] ?? "");
   const [lon, lat] = (feature.geometry as GeoJSON.Point).coordinates ?? [];
   return id && typeof lon === "number" && typeof lat === "number" ? { kind, id, lon, lat } : null;
 };
+
+const pick = (feature: MapGeoJSONFeature): Picked | null =>
+  toPicked(feature.layer.id === EVENT_LAYER ? "event" : "marker", feature);
+
+// Every marker or event folded into a group drawn on the map.
+async function unfold(map: MapLibreMap, feature: MapGeoJSONFeature): Promise<Picked[]> {
+  const kind = GROUP_KINDS[feature.source];
+  const clusterId = feature.properties?.cluster_id;
+  const source = map.getSource(feature.source) as GeoJSONSource | undefined;
+  if (!kind || clusterId === undefined || clusterId === null || !source) return [];
+  try {
+    const leaves = await source.getClusterLeaves(Number(clusterId), Infinity, 0);
+    return leaves.map((leaf) => toPicked(kind, leaf)).filter((item): item is Picked => item !== null);
+  } catch (error) {
+    console.warn("[map] folded group could not be selected", error);
+    return [];
+  }
+}
 
 function draw(): void {
   const map = props.map;
@@ -80,13 +105,20 @@ function clear(): void {
   draw();
 }
 
+function finish(): void {
+  clear();
+  emit("update:active", false);
+}
+
 const local = (event: MouseEvent) => {
   const rect = props.map!.getCanvas().getBoundingClientRect();
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 };
 
+const selecting = (event: MouseEvent) => event.shiftKey || Boolean(props.active);
+
 function onMouseDown(event: MouseEvent): void {
-  if (!event.shiftKey || event.button !== 0 || !props.map) return;
+  if (!selecting(event) || event.button !== 0 || !props.map) return;
   // Keep MapLibre's box zoom, map pan and marker drag from seeing this gesture.
   event.preventDefault();
   event.stopPropagation();
@@ -102,7 +134,7 @@ function onMouseMove(event: MouseEvent): void {
   box.value = { x: Math.min(start.x, point.x), y: Math.min(start.y, point.y), w: Math.abs(point.x - start.x), h: Math.abs(point.y - start.y) };
 }
 
-function onMouseUp(): void {
+async function onMouseUp(): Promise<void> {
   window.removeEventListener("mousemove", onMouseMove);
   const map = props.map;
   const area = box.value;
@@ -113,15 +145,20 @@ function onMouseUp(): void {
   const bounds: [[number, number], [number, number]] = isClick
     ? [[area.x - CLICK_PAD, area.y - CLICK_PAD], [area.x + CLICK_PAD, area.y + CLICK_PAD]]
     : [[area.x, area.y], [area.x + area.w, area.y + area.h]];
-  const layers = [MARKER_LAYER, EVENT_LAYER].filter((layer) => map.getLayer(layer));
+  const layers = [MARKER_LAYER, EVENT_LAYER, ...GROUP_LAYERS].filter((layer) => map.getLayer(layer));
   if (!layers.length) return;
-  const hits = map.queryRenderedFeatures(bounds, { layers }).map(pick).filter((item): item is Picked => item !== null);
+  const features = map.queryRenderedFeatures(bounds, { layers });
+  const found = isClick ? features.slice(0, 1) : features;
+  const groups = await Promise.all(found.filter((feature) => GROUP_LAYERS.includes(feature.layer.id)).map((feature) => unfold(map, feature)));
+  const hits = [
+    ...found.filter((feature) => !GROUP_LAYERS.includes(feature.layer.id)).map(pick).filter((item): item is Picked => item !== null),
+    ...groups.flat()
+  ];
+  if (!hits.length) return;
   const next = new Map(selected.value);
-  if (isClick) {
-    const hit = hits[0];
-    if (!hit) return;
-    const key = `${hit.kind}:${hit.id}`;
-    if (next.has(key)) next.delete(key); else next.set(key, hit);
+  // A click toggles what is under it: one item, or a whole folded group.
+  if (isClick && hits.every((hit) => next.has(`${hit.kind}:${hit.id}`))) {
+    for (const hit of hits) next.delete(`${hit.kind}:${hit.id}`);
   } else {
     for (const hit of hits) next.set(`${hit.kind}:${hit.id}`, hit);
   }
@@ -129,13 +166,15 @@ function onMouseUp(): void {
   draw();
 }
 
-// A Shift+click would otherwise also open the event window or place a marker.
+// A selecting click would otherwise also open the event window, expand a group or place a marker.
 function onClick(event: MouseEvent): void {
-  if (event.shiftKey) event.stopPropagation();
+  if (selecting(event)) event.stopPropagation();
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.key === "Escape" && selected.value.size) clear();
+  if (event.key !== "Escape") return;
+  if (props.active) finish();
+  else if (selected.value.size) clear();
 }
 
 async function deleteSelected(): Promise<void> {
@@ -179,6 +218,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("mousemove", onMouseMove);
   window.removeEventListener("mouseup", onMouseUp);
 });
+watch(() => props.active, (active) => { if (!active) clear(); });
 defineExpose({ selected });
 </script>
 
@@ -189,11 +229,14 @@ defineExpose({ selected });
     :style="{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }"
     aria-hidden="true"
   />
-  <div v-if="selected.size" class="map-selection-bar" role="toolbar" aria-label="Map selection">
-    <span class="map-selection-count">{{ summary }} selected</span>
-    <BaseButton size="sm" variant="danger" icon-left="trash" :disabled="deleting" @click="deleteSelected">Delete</BaseButton>
-    <BaseButton size="sm" variant="secondary" :disabled="deleting" @click="clear">Clear</BaseButton>
-    <span class="map-selection-hint">Shift+drag to add · Shift+click to toggle · Esc to clear</span>
+  <div v-if="selected.size || active" class="map-selection-bar" role="toolbar" aria-label="Map selection">
+    <span class="map-selection-count">{{ selected.size ? `${summary} selected` : "Nothing selected" }}</span>
+    <BaseButton v-if="selected.size" size="sm" variant="danger" icon-left="trash" :disabled="deleting" @click="deleteSelected">Delete</BaseButton>
+    <BaseButton v-if="selected.size" size="sm" variant="secondary" :disabled="deleting" @click="clear">Clear</BaseButton>
+    <BaseButton v-if="active" size="sm" variant="secondary" :disabled="deleting" @click="finish">Done</BaseButton>
+    <span class="map-selection-hint">{{ active
+      ? "Drag a box or click markers and events · a group selects all inside · Esc to finish"
+      : "Shift+drag to add · Shift+click to toggle · Esc to clear" }}</span>
   </div>
 </template>
 
