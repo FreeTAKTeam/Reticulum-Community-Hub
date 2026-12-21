@@ -9,7 +9,7 @@
         <div ref="mapContainer" class="webmap-canvas"></div>
         <SensorGeometryLayer :map="mapInstance" />
         <EventLayer ref="eventLayer" :map="mapInstance" />
-        <MapSelection :map="mapInstance" @deleted="handleSelectionDeleted" />
+        <MapSelection v-model:active="selectMode" :map="mapInstance" @deleted="handleSelectionDeleted" />
 
         <div class="webmap-marker-overlay-layer">
           <div v-if="markerReticleStyle" class="webmap-marker-reticle" :style="markerReticleStyle" aria-hidden="true">
@@ -169,6 +169,20 @@
                       : "Draw Zone"
                 }}
               </span>
+            </button>
+            <button
+              type="button"
+              class="webmap-place-btn"
+              :class="{ active: selectMode }"
+              :aria-pressed="selectMode"
+              @click="toggleSelectMode"
+              @mouseenter="setToolbarHoverHint(selectHintText)"
+              @mouseleave="clearToolbarHoverHint"
+              @focus="setToolbarHoverHint(selectHintText)"
+              @blur="clearToolbarHoverHint"
+            >
+              <span class="webmap-place-btn-icon" aria-hidden="true">[+]</span>
+              <span>{{ selectMode ? "Selecting" : "Select" }}</span>
             </button>
             <button
               v-if="zoneMode && zoneDraftPoints.length >= 3"
@@ -752,6 +766,9 @@ let operatorClusterRadius: number | null = null;
 const markerImagesReady = ref(false);
 const telemetryIconsReady = ref(false);
 const markerMode = ref(false);
+// Select mode: drag a box or click to pick markers and events, then delete them together.
+const selectMode = ref(false);
+const selectHintText = "Select several markers and events to delete them at once (or Shift+drag at any time)";
 const markersPanelCollapsed = ref(true);
 const markerToolbarRef = ref<HTMLDivElement | null>(null);
 const markerToolbarOpen = ref(false);
@@ -1527,6 +1544,7 @@ const applyFilters = async () => {
 };
 
 const toggleZoneMode = () => {
+  selectMode.value = false;
   markerToolbarOpen.value = false;
   closeMarkerRadialMenu();
   closeZoneRadialMenu();
@@ -1555,7 +1573,25 @@ const toggleMarkerToolbar = () => {
   markerToolbarOpen.value = !markerToolbarOpen.value;
 };
 
+const toggleSelectMode = () => {
+  markerToolbarOpen.value = false;
+  dismissRadialMenus();
+  clearHoveredOperatorMarker();
+  markerMoveArmId.value = null;
+  markerMode.value = false;
+  if (zoneEditingId.value) {
+    cancelZoneEdit();
+  }
+  if (zoneMode.value) {
+    zoneMode.value = false;
+    zoneDraftPoints.value = [];
+    renderZones();
+  }
+  selectMode.value = !selectMode.value;
+};
+
 const selectMarkerSymbol = (symbolId: string) => {
+  selectMode.value = false;
   closeMarkerRadialMenu();
   closeZoneRadialMenu();
   closeZoneAssign();
@@ -2755,6 +2791,10 @@ const renderZones = () => {
 };
 
 const handleOperatorMarkerHoverMove = (event: maplibregl.MapLayerMouseEvent) => {
+  // The hover menu would cover the marker being picked.
+  if (selectMode.value) {
+    return;
+  }
   const feature = event.features?.[0];
   const markerIdRaw = feature?.properties?.id;
   if (!markerIdRaw) {
@@ -2772,6 +2812,9 @@ const handleOperatorMarkerHoverMove = (event: maplibregl.MapLayerMouseEvent) => 
 };
 
 const handleTelemetryMarkerHoverMove = (event: maplibregl.MapLayerMouseEvent) => {
+  if (selectMode.value) {
+    return;
+  }
   const feature = event.features?.[0];
   const markerIdRaw = feature?.properties?.id;
   if (!markerIdRaw) {

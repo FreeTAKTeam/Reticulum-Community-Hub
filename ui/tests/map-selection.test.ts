@@ -13,7 +13,15 @@ const event = { layer: { id: "rch-events-point" }, properties: { uid: "ev1" }, g
 let app: App | undefined;
 afterEach(() => { app?.unmount(); app = undefined; document.body.replaceChildren(); vi.clearAllMocks(); });
 
-const mount = () => {
+const markerGroup = { layer: { id: "operator-marker-clusters" }, source: "operator-markers", properties: { cluster_id: 7, point_count: 2 }, geometry: { type: "Point", coordinates: [5, 6] } };
+const eventGroup = { layer: { id: "rch-events-clusters" }, source: "rch-events", properties: { cluster_id: 9, point_count: 2 }, geometry: { type: "Point", coordinates: [7, 8] } };
+const leaf = (props: Record<string, string>, coordinates: [number, number]) => ({ type: "Feature", properties: props, geometry: { type: "Point", coordinates } });
+const leaves: Record<string, unknown[]> = {
+  "operator-markers": [leaf({ id: "mk2" }, [5, 6]), leaf({ id: "mk3" }, [5.1, 6.1])],
+  "rch-events": [leaf({ uid: "ev2" }, [7, 8]), leaf({ uid: "ev3" }, [7.1, 8.1])]
+};
+
+const mount = (active = false) => {
   const container = document.createElement("div");
   const canvas = document.createElement("canvas");
   container.append(canvas);
@@ -22,21 +30,24 @@ const mount = () => {
   container.addEventListener("mousedown", behind);
   canvas.addEventListener("mousedown", behind);
   const map = {
-    getCanvas: () => canvas, getLayer: () => ({}), getSource: () => undefined, addSource: vi.fn(), addLayer: vi.fn(),
+    getCanvas: () => canvas, getLayer: () => ({}), addSource: vi.fn(), addLayer: vi.fn(),
+    getSource: (id: string) => (leaves[id] ? { getClusterLeaves: vi.fn(async () => leaves[id]) } : undefined),
     on: vi.fn(), off: vi.fn(), queryRenderedFeatures: vi.fn(() => [marker, event])
   };
   const deleted = vi.fn();
+  const toggled = vi.fn();
   const root = document.createElement("div");
   document.body.append(root);
-  app = createApp({ render: () => h(MapSelection, { map: map as unknown as MapLibreMap, onDeleted: deleted }) }).use(createPinia());
+  app = createApp({ render: () => h(MapSelection, { map: map as unknown as MapLibreMap, active, onDeleted: deleted, "onUpdate:active": toggled }) }).use(createPinia());
   app.mount(root);
   const drag = async (from: [number, number], to: [number, number], shiftKey = true) => {
     canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, shiftKey, button: 0, clientX: from[0], clientY: from[1] }));
     window.dispatchEvent(new MouseEvent("mousemove", { clientX: to[0], clientY: to[1] }));
     window.dispatchEvent(new MouseEvent("mouseup", { clientX: to[0], clientY: to[1] }));
     await nextTick();
+    await nextTick();
   };
-  return { map, drag, behind, deleted };
+  return { map, drag, behind, deleted, toggled };
 };
 
 const bar = () => document.querySelector(".map-selection-bar");
@@ -47,7 +58,9 @@ describe("map multi-select", () => {
     const { map, drag, behind } = await mount();
     await drag([10, 10], [200, 150]);
     expect(behind).not.toHaveBeenCalled();
-    expect(map.queryRenderedFeatures).toHaveBeenCalledWith([[10, 10], [200, 150]], { layers: ["operator-marker-layer", "rch-events-point"] });
+    expect(map.queryRenderedFeatures).toHaveBeenCalledWith([[10, 10], [200, 150]], {
+      layers: ["operator-marker-layer", "rch-events-point", "operator-marker-clusters", "rch-events-clusters"]
+    });
     expect(bar()?.textContent).toContain("1 marker, 1 event selected");
   });
 
@@ -86,5 +99,32 @@ describe("map multi-select", () => {
     await nextTick();
     expect(bar()?.textContent).toContain("1 event selected");
     confirm.mockRestore();
+  });
+
+  it("selects everything folded into a marker or event group", async () => {
+    const { map, drag } = await mount();
+    map.queryRenderedFeatures.mockReturnValue([marker, markerGroup, eventGroup]);
+    await drag([10, 10], [200, 150]);
+    await vi.waitFor(() => expect(bar()?.textContent).toContain("3 markers, 2 events selected"));
+    // Clicking a selected group again drops all of it.
+    map.queryRenderedFeatures.mockReturnValue([markerGroup]);
+    await drag([50, 50], [50, 50]);
+    await vi.waitFor(() => expect(bar()?.textContent).toContain("1 marker, 2 events selected"));
+  });
+
+  it("selects without Shift in select mode and stops the click reaching the map", async () => {
+    const { map, drag, behind, toggled } = await mount(true);
+    expect(bar()?.textContent).toContain("Nothing selected");
+    await drag([10, 10], [200, 150], false);
+    expect(behind).not.toHaveBeenCalled();
+    expect(map.queryRenderedFeatures).toHaveBeenCalled();
+    expect(bar()?.textContent).toContain("1 marker, 1 event selected");
+    const mapClick = vi.fn();
+    const container = document.querySelector("canvas")!.parentElement!;
+    container.addEventListener("click", mapClick);
+    document.querySelector("canvas")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(mapClick).not.toHaveBeenCalled();
+    button("Done").click();
+    expect(toggled).toHaveBeenCalledWith(false);
   });
 });
