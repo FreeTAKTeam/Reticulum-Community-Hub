@@ -1,8 +1,8 @@
 {
   "repository": "FreeTAKTeam/LXMF-rs",
-  "release_tag": "v0.18.0",
-  "source_commit": "779269e06840c8fde2d3ad694891cb16132aea14",
-  "sdk_version": "0.18.0",
+  "release_tag": "v0.19.0",
+  "source_commit": "637763c4a56a61893fe4765a5cafca523549e8a2",
+  "sdk_version": "0.19.0",
   "daemon_tokio_version": "1.53.3",
   "daemon_package": "reticulumd",
   "daemon_features": [
