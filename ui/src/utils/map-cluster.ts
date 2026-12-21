@@ -17,6 +17,9 @@ export const resolveIconSize = (zoom: number) => {
   return ICON_SIZE_MIN + (ICON_SIZE_MAX - ICON_SIZE_MIN) * clamped;
 };
 
+/** Above this zoom nothing folds, so every marker and event is drawn on its own. */
+export const CLUSTER_MAX_ZOOM = 12;
+
 export const resolveClusterRadius = (zoom: number) => {
   if (zoom <= 3) {
     return 220;

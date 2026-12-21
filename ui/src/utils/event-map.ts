@@ -17,6 +17,12 @@ export const MAP_EVENT_SEVERITIES: ReadonlyArray<{ key: MapEventSeverity; label:
   { key: "none", label: "No MECP code" }
 ];
 
+/** Lower is more severe; a folded group of events is drawn in its most severe colour. */
+export const severityRank = (severity: MapEventSeverity): number => {
+  const index = MAP_EVENT_SEVERITIES.findIndex((item) => item.key === severity);
+  return index < 0 ? MAP_EVENT_SEVERITIES.length - 1 : index;
+};
+
 const SEVERITY_BY_NUMBER: MapEventSeverity[] = ["mayday", "urgent", "safety", "routine"];
 const SEVERITY_BY_STATUS: Record<string, MapEventSeverity> = { red: "mayday", yellow: "urgent", green: "safety", blue: "routine" };
 
@@ -65,6 +71,7 @@ export function eventFeatures(entries: unknown[]): FeatureCollection<Point> {
         content: typeof entry?.content === "string" ? entry.content : "",
         category: typeof mecp?.category_label === "string" ? mecp.category_label : "Event",
         severity,
+        rank: severityRank(severity),
         icon: eventIconId(categoryOf(mecp), severity),
         updated: typeof entry?.updated_at === "string" ? entry.updated_at : ""
       }

@@ -618,7 +618,7 @@ import { defaultMarkerName } from "../utils/markers";
 import { getMarkerSymbol } from "../utils/markers";
 import { markerSymbols } from "../utils/markers";
 import { resolveClusterRadius } from "../utils/map-cluster";
-import { ICON_PIXEL_RATIO, ICON_RASTER_SIZE, resolveIconSize } from "../utils/map-cluster";
+import { CLUSTER_MAX_ZOOM, ICON_PIXEL_RATIO, ICON_RASTER_SIZE, resolveIconSize } from "../utils/map-cluster";
 import { loadMdiSvg } from "../utils/mdi-icons";
 import { buildTelemetryIconId } from "../utils/telemetry-icons";
 import { resolveTelemetryIconValue } from "../utils/telemetry-icons";
@@ -2128,7 +2128,10 @@ const handleMapClick = (event: maplibregl.MapMouseEvent) => {
       "operator-marker-cluster-count",
       "telemetry-icons",
       "telemetry-clusters",
-      "telemetry-cluster-count"
+      "telemetry-cluster-count",
+      "rch-events-point",
+      "rch-events-clusters",
+      "rch-events-cluster-count"
     ])
   ) {
     return;
@@ -2265,7 +2268,7 @@ const MARKER_ICON_HALO_WIDTH = 1.2;
 const TELEMETRY_ICON_COLOR = MARKER_ICON_COLOR;
 const MARKER_CLUSTER_FILL_COLOR = "transparent";
 const MARKER_CLUSTER_FILL_OPACITY = 0;
-const TELEMETRY_CLUSTER_MAX_ZOOM = 12;
+const TELEMETRY_CLUSTER_MAX_ZOOM = CLUSTER_MAX_ZOOM;
 // Street level, past the clustering range, so a focused marker is drawn on its own
 // even when others are close by.
 const FOCUS_MARKER_ZOOM = 16;

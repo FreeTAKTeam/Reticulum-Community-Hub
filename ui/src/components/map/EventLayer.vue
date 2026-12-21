@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Map as MapLibreMap, GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
+import type { Map as MapLibreMap, GeoJSONSource, MapLayerMouseEvent, SourceSpecification } from "maplibre-gl";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { del, get } from "../../api/client";
@@ -9,11 +9,13 @@ import {
   MAP_EVENT_SEVERITIES,
   eventFeatures,
   presentMapEvent,
+  severityRank,
   type MapEventSeverity,
   type MapEventView
 } from "../../utils/event-map";
 import { EVENT_ICON_PIXEL_RATIO, EVENT_SEVERITY_COLORS as SEVERITY_COLORS, drawEventIcon } from "../../utils/mecp-category-icons";
 import { useToastStore } from "../../stores/toasts";
+import { CLUSTER_MAX_ZOOM, resolveClusterRadius } from "../../utils/map-cluster";
 import MapEventModal from "./MapEventModal.vue";
 
 // Events (log entries with a position) get their own layer, apart from people and markers.
@@ -21,7 +23,11 @@ const props = defineProps<{ map: MapLibreMap | null }>();
 const SOURCE = "rch-events";
 const LAYER = "rch-events-point";
 const SELECTED_LAYER = "rch-events-selected";
-// Street level, past marker clustering, so the event is shown on its own.
+// Events fold into a count when zoomed out, like operator markers.
+const CLUSTER_LAYER = "rch-events-clusters";
+const CLUSTER_COUNT_LAYER = "rch-events-cluster-count";
+const LAYERS = [SELECTED_LAYER, CLUSTER_LAYER, CLUSTER_COUNT_LAYER, LAYER];
+// Street level, past clustering, so the event is shown on its own.
 const FOCUS_ZOOM = 16;
 
 const router = useRouter();
@@ -29,6 +35,8 @@ let entries: unknown[] = [];
 let data = eventFeatures([]);
 let dataChanged = true;
 let lastSource: GeoJSONSource | undefined;
+let clusterRadius: number | undefined;
+let listening = false;
 let timer: ReturnType<typeof setInterval> | undefined;
 const selected = ref<MapEventView | null>(null);
 const missionNames = ref<Map<string, string>>(new Map());
@@ -40,16 +48,41 @@ const colorExpression = [
   ...MAP_EVENT_SEVERITIES.flatMap(({ key }) => [key, SEVERITY_COLORS[key]]),
   SEVERITY_COLORS.none
 ];
+// A folded group takes the colour of its most severe event, so a Mayday is never hidden in a count.
+const clusterColorExpression = [
+  "match",
+  ["get", "rank"],
+  ...MAP_EVENT_SEVERITIES.flatMap(({ key }) => [severityRank(key), SEVERITY_COLORS[key]]),
+  SEVERITY_COLORS.none
+];
 const legend = computed(() => MAP_EVENT_SEVERITIES.filter(({ key }) => present.value.has(key)));
 
+function removeLayers(map: MapLibreMap): void {
+  for (const id of [...LAYERS].reverse()) if (map.getLayer(id)) map.removeLayer(id);
+  if (map.getSource(SOURCE)) map.removeSource(SOURCE);
+  lastSource = undefined;
+}
 function remove(map: MapLibreMap | null): void {
   if (!map) return;
   map.off("click", LAYER, select);
-  map.off("mouseenter", LAYER, pointer);
-  map.off("mouseleave", LAYER, unpointer);
-  if (map.getLayer(SELECTED_LAYER)) map.removeLayer(SELECTED_LAYER);
-  if (map.getLayer(LAYER)) map.removeLayer(LAYER);
-  if (map.getSource(SOURCE)) map.removeSource(SOURCE);
+  map.off("click", CLUSTER_LAYER, expand);
+  for (const id of [LAYER, CLUSTER_LAYER]) {
+    map.off("mouseenter", id, pointer);
+    map.off("mouseleave", id, unpointer);
+  }
+  map.off("zoomend", render);
+  listening = false;
+  removeLayers(map);
+}
+function listen(map: MapLibreMap): void {
+  map.on("click", LAYER, select);
+  map.on("click", CLUSTER_LAYER, expand);
+  for (const id of [LAYER, CLUSTER_LAYER]) {
+    map.on("mouseenter", id, pointer);
+    map.on("mouseleave", id, unpointer);
+  }
+  // The fold radius follows the zoom level, as it does for operator markers.
+  map.on("zoomend", render);
 }
 function selectedFilter(): unknown[] {
   return ["==", ["get", "uid"], selected.value?.uid ?? ""];
@@ -81,8 +114,7 @@ function render(): void {
 function keepOnTop(map: MapLibreMap): void {
   const layers = map.getStyle()?.layers ?? [];
   if (layers[layers.length - 1]?.id === LAYER || !map.getLayer(LAYER)) return;
-  map.moveLayer(SELECTED_LAYER);
-  map.moveLayer(LAYER);
+  for (const id of LAYERS) map.moveLayer(id);
 }
 // Style changes drop images, so this runs on every render; hasImage keeps it cheap.
 function addIcons(map: MapLibreMap): void {
@@ -95,7 +127,13 @@ function addIcons(map: MapLibreMap): void {
 }
 function addOrUpdate(map: MapLibreMap): void {
   addIcons(map);
-  const source = map.getSource(SOURCE) as GeoJSONSource | undefined;
+  const radius = resolveClusterRadius(map.getZoom());
+  let source = map.getSource(SOURCE) as GeoJSONSource | undefined;
+  // MapLibre cannot change a source's cluster radius, so a new radius means a new source.
+  if (source && clusterRadius !== radius) {
+    removeLayers(map);
+    source = undefined;
+  }
   if (source) {
     if (source !== lastSource || dataChanged) {
       source.setData(data);
@@ -105,7 +143,18 @@ function addOrUpdate(map: MapLibreMap): void {
     keepOnTop(map);
     return;
   }
-  map.addSource(SOURCE, { type: "geojson", data });
+  const spec: SourceSpecification = {
+    type: "geojson",
+    data,
+    cluster: true,
+    clusterMaxZoom: CLUSTER_MAX_ZOOM,
+    clusterRadius: radius,
+    clusterProperties: { rank: ["min", ["get", "rank"]] }
+  };
+  map.addSource(SOURCE, spec);
+  clusterRadius = radius;
+  lastSource = map.getSource(SOURCE) as GeoJSONSource | undefined;
+  dataChanged = false;
   // Ring drawn under the selected event.
   map.addLayer({ id: SELECTED_LAYER, source: SOURCE, type: "circle", filter: selectedFilter() as never, paint: {
     "circle-radius": 24,
@@ -114,14 +163,42 @@ function addOrUpdate(map: MapLibreMap): void {
     "circle-stroke-width": 3,
     "circle-stroke-opacity": 0.6
   } });
-  map.addLayer({ id: LAYER, source: SOURCE, type: "symbol", layout: {
+  map.addLayer({ id: CLUSTER_LAYER, source: SOURCE, type: "circle", filter: ["has", "point_count"], paint: {
+    "circle-color": "rgba(0, 0, 0, 0)",
+    "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 25, 22],
+    "circle-stroke-color": clusterColorExpression as never,
+    "circle-stroke-width": 2
+  } });
+  map.addLayer({ id: CLUSTER_COUNT_LAYER, source: SOURCE, type: "symbol", filter: ["has", "point_count"], layout: {
+    "text-field": "{point_count_abbreviated}",
+    "text-font": ["Noto Sans Regular"],
+    "text-size": 12,
+    "text-allow-overlap": true,
+    "text-ignore-placement": true
+  }, paint: { "text-color": "#FFFFFF" } });
+  map.addLayer({ id: LAYER, source: SOURCE, type: "symbol", filter: ["!", ["has", "point_count"]], layout: {
     "icon-image": ["get", "icon"],
     "icon-allow-overlap": true,
     "icon-ignore-placement": true
   } });
-  map.on("click", LAYER, select);
-  map.on("mouseenter", LAYER, pointer);
-  map.on("mouseleave", LAYER, unpointer);
+  // Bound once the layers exist; a new fold radius re-adds the layers but keeps these.
+  if (!listening) {
+    listen(map);
+    listening = true;
+  }
+}
+// Clicking a folded group zooms in until it opens, as for operator markers.
+function expand(event: MapLayerMouseEvent): void {
+  const map = props.map;
+  const feature = event.features?.[0];
+  const clusterId = feature?.properties?.cluster_id;
+  const source = map?.getSource(SOURCE) as GeoJSONSource | undefined;
+  if (!map || !source || clusterId === undefined || clusterId === null) return;
+  const center = (feature?.geometry as GeoJSON.Point | undefined)?.coordinates as [number, number] | undefined;
+  if (!center) return;
+  source.getClusterExpansionZoom(Number(clusterId))
+    .then((zoom) => { map.easeTo({ center, zoom }); })
+    .catch((error) => { console.warn("[map] event group could not be expanded", error); });
 }
 function pointer(): void {
   if (props.map) props.map.getCanvas().style.cursor = "pointer";
