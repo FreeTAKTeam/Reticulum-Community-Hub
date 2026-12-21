@@ -13978,11 +13978,15 @@ fn chat_attachment_from_file_record(attachment: &FileAttachmentRecord) -> ChatAt
 
 fn chat_outbound_lxmf_fields(
     state: &AppState,
-    _topic_id: Option<&str>,
+    topic_id: Option<&str>,
     _destination: Option<&str>,
     attachments: &[FileAttachmentRecord],
 ) -> Result<Value, ApiError> {
     let mut fields = serde_json::Map::new();
+    // Clients file a message under its topic only by this field, as on relayed posts.
+    if let Some(topic_id) = topic_id {
+        fields.insert("TopicID".to_string(), json!(topic_id));
+    }
     if !attachments.is_empty() {
         fields.insert(
             LXMF_FIELD_ATTACHMENTS_PUBLIC_KEY.to_string(),
@@ -34447,6 +34451,19 @@ mod tests {
             .to_bytes();
         let payload: serde_json::Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(payload["detail"], "Method Not Allowed");
+    }
+
+    #[test]
+    fn hub_topic_send_carries_topic_label() {
+        let state = crate::AppState::default();
+        assert_eq!(
+            crate::chat_outbound_lxmf_fields(&state, Some("alerts"), None, &[]).ok(),
+            Some(json!({"TopicID": "alerts"}))
+        );
+        assert_eq!(
+            crate::chat_outbound_lxmf_fields(&state, None, None, &[]).ok(),
+            Some(json!({}))
+        );
     }
 
     #[tokio::test]
