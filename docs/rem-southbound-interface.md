@@ -121,15 +121,20 @@ RCH to REM: every replica arrives in `FIELD_EVENT` (`0x0D`) as
     "payload": { "object_destination_hash": "...", "type": "fire", "symbol": "fire",
                  "name": "Ridge", "category": "incident", "notes": null,
                  "position": { "lat": 44.5, "lon": -1.25 }, "origin_rch": "...",
-                 "created_at": "...", "updated_at": "...", "time": "..." },
+                 "created_at": "...", "updated_at": "...", "time": "...",
+                 "stale_at": "..." },
     "source": { "rns_identity": "<rch identity>" }
   }
 }
 ```
 
-RCH does not store marker expiry, so marker API responses, activity telemetry,
-and replicas omit `stale_at`. The HTTP `ttl_seconds` input is currently accepted
-but does not set an expiry.
+A marker goes stale one day after its last change, and `stale_at` in marker API
+responses and replicas says when. Maps stop drawing a stale marker; it stays
+stored until deleted, and a move or rename restarts its lifetime. `ttl_seconds`
+on an HTTP or mission-command create gives the marker its own lifetime instead
+(0 or absent keeps one day). A replica's `stale_at` is kept when it is later
+than its `updated_at`; one equal to it (the shape older senders wrote) means
+the default. Activity telemetry still omits `stale_at`.
 
 `event_type` is `mission.marker.created`, `mission.marker.updated`,
 `mission.marker.position.updated` or `mission.marker.deleted`. Relayed REM

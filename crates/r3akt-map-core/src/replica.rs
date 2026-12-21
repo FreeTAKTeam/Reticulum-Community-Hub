@@ -8,7 +8,7 @@
 
 use serde_json::Value;
 
-use crate::marker::{self, MarkerError, MarkerRecord, Position};
+use crate::marker::{self, DEFAULT_MARKER_LIFETIME_MS, MarkerError, MarkerRecord, Position};
 use crate::time::unix_ms_from_iso8601;
 
 /// Event types that carry a full marker replica.
@@ -65,6 +65,14 @@ pub fn from_api_value(value: &Value, local_id: String) -> Result<MarkerRecord, M
             .unwrap_or(f64::NAN)
     };
     let position = Position::new(coordinate("lat"), coordinate("lon"))?;
+    let updated_ts_ms = timestamp(value, "updated_at")?;
+    // A stale time at or before the last change is the old "stale_at equals
+    // time" shape, not a lifetime, and the default lifetime needs no field;
+    // both keep the default.
+    let default_stale = updated_ts_ms.saturating_add(DEFAULT_MARKER_LIFETIME_MS);
+    let stale_ts_ms = text(value, "stale_at")
+        .and_then(unix_ms_from_iso8601)
+        .filter(|stale| *stale > updated_ts_ms && *stale != default_stale);
     Ok(MarkerRecord {
         local_id,
         object_destination_hash,
@@ -79,13 +87,14 @@ pub fn from_api_value(value: &Value, local_id: String) -> Result<MarkerRecord, M
         lon: position.lon(),
         notes: text(value, "notes").map(str::to_string),
         created_ts_ms: timestamp(value, "created_at")?,
-        updated_ts_ms: timestamp(value, "updated_at")?,
+        updated_ts_ms,
         picture: value
             .get("picture")
             .filter(|picture| !picture.is_null())
             .map(|picture| serde_json::from_value(picture.clone()))
             .transpose()
             .map_err(|_| MarkerError::Picture)?,
+        stale_ts_ms,
     })
 }
 

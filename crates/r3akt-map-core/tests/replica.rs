@@ -41,6 +41,22 @@ fn api_value_round_trips_through_shared_validation() {
 }
 
 #[test]
+fn replicas_keep_an_own_lifetime_and_ignore_a_stale_time_at_the_change() {
+    let mut original = record(1_700_000_005_456);
+    original.set_lifetime(60_000);
+    let replica =
+        replica::from_api_value(&original.api_value(), "receiver".into()).expect("replica");
+    assert_eq!(replica.stale_ts_ms, Some(1_700_000_065_456));
+
+    // Older senders wrote `stale_at` equal to the change time; that is not a lifetime.
+    let mut old_shape = record(1_700_000_005_456).api_value();
+    old_shape["stale_at"] = old_shape["updated_at"].clone();
+    let replica = replica::from_api_value(&old_shape, "receiver".into()).expect("replica");
+    assert_eq!(replica.stale_ts_ms, None);
+    assert!(!replica.is_stale(1_700_000_005_456));
+}
+
+#[test]
 fn replicas_are_rejected_like_local_input() {
     let valid = record(1).api_value();
     let cases = [

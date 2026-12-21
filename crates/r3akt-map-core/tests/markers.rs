@@ -180,10 +180,49 @@ fn create_move_rename_and_api_representation() {
             "notes": "synthetic",
             "position": {"lat": -12.25, "lon": 100.5},
             "time": "2023-11-14T22:13:22Z",
+            "stale_at": "2023-11-15T22:13:22Z",
             "created_at": "2023-11-14T22:13:20Z",
             "updated_at": "2023-11-14T22:13:22Z",
         })
     );
+}
+
+#[test]
+fn markers_go_stale_after_their_lifetime_and_every_change_restarts_it() {
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
+    let created = 1_700_000_000_000;
+    let mut marker = MarkerRecord::create(draft(), "local".into(), created);
+    assert_eq!(r3akt_map_core::marker::DEFAULT_MARKER_LIFETIME_MS, DAY_MS);
+    assert_eq!(marker.stale_ts_ms, None);
+    assert_eq!(marker.stale_at_ms(), created + DAY_MS);
+    assert!(!marker.is_stale(created + DAY_MS - 1));
+    assert!(marker.is_stale(created + DAY_MS));
+
+    // A move restarts the default lifetime.
+    marker.move_to(Position::new(1.0, 2.0).unwrap(), created + DAY_MS + 5);
+    assert!(!marker.is_stale(created + DAY_MS + 5));
+
+    // An own lifetime counts from the last change, and survives later changes.
+    let mut short = MarkerRecord::create(draft(), "local".into(), created);
+    short.set_lifetime(60_000);
+    assert_eq!(short.stale_ts_ms, Some(created + 60_000));
+    short.rename("Truck 3".into(), created + 120_000);
+    assert_eq!(short.stale_ts_ms, Some(created + 180_000));
+    short.touch(created + 200_000);
+    assert_eq!(short.stale_at_ms(), created + 260_000);
+    // Zero keeps the default.
+    short.set_lifetime(0);
+    assert_eq!(short.stale_ts_ms, None);
+}
+
+#[test]
+fn stored_markers_without_a_stale_time_still_decode() {
+    let marker = MarkerRecord::create(draft(), "local".into(), 1_700_000_000_000);
+    let mut stored = serde_json::to_value(&marker).unwrap();
+    assert!(stored.get("stale_ts_ms").is_none());
+    stored.as_object_mut().unwrap().remove("stale_ts_ms");
+    let decoded: MarkerRecord = serde_json::from_value(stored).unwrap();
+    assert_eq!(decoded, marker);
 }
 
 #[test]

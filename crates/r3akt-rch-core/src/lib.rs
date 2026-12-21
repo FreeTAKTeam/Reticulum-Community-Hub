@@ -13656,7 +13656,14 @@ mod tests {
         assert!(created_result["created_at"].as_str().is_some());
         assert!(created_result["updated_at"].as_str().is_some());
         assert_eq!(created_result["time"], created_result["updated_at"]);
-        assert!(created_result.get("stale_at").is_none());
+        let ms = |key: &str| {
+            r3akt_map_core::time::unix_ms_from_iso8601(created_result[key].as_str().expect(key))
+                .expect(key)
+        };
+        assert_eq!(
+            ms("stale_at") - ms("updated_at"),
+            r3akt_map_core::marker::DEFAULT_MARKER_LIFETIME_MS
+        );
         assert_eq!(
             created[1].event_field().expect("event")["event_type"],
             "mission.marker.created"
@@ -16672,6 +16679,7 @@ mod tests {
     include!("topic_subscription_corrections_tests.rs");
     include!("sqlite_scoped_tests.rs");
     include!("log_entry_delete_tests.rs");
+    include!("marker_lifetime_tests.rs");
     include!("sqlite_migration_count_tests.rs");
 }
 
