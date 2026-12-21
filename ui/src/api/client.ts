@@ -4,6 +4,26 @@ import { assertSecureTransport } from "../utils/transport-security";
 import { endpoints } from "./endpoints";
 
 export interface ApiError extends Error { status?: number; body?: unknown }
+
+/**
+ * Returns true only when an HTTP error indicates the server does not implement the route/method
+ * (e.g. legacy Python RCH 2.9.x returning 405 Method Not Allowed or FastAPI's bare 404 "Not Found").
+ * Domain-level 404 responses (e.g. "Mission '...' not found", "Checklist task '...' not found")
+ * return false so callers never fall back to non-atomic legacy writes on a Rust server.
+ */
+export const isMissingRouteError = (error: unknown): boolean => {
+  const apiError = error as { status?: number; message?: string; body?: unknown } | null;
+  if (!apiError) return false;
+  if (apiError.status === 405) return true;
+  if (apiError.status !== 404) return false;
+  const bodyDetail =
+    apiError.body && typeof apiError.body === "object"
+      ? (apiError.body as Record<string, unknown>).detail
+      : undefined;
+  const rawDetail = typeof bodyDetail === "string" ? bodyDetail : apiError.message ?? "";
+  const normalized = rawDetail.trim().toLowerCase();
+  return normalized === "" || normalized === "not found" || normalized === "404 not found";
+};
 export interface RequestOptions {
   method?: string; body?: unknown; timeoutMs?: number; retries?: number;
   skipAuthValidation?: boolean; suppressAuthStatus?: boolean; signal?: AbortSignal;

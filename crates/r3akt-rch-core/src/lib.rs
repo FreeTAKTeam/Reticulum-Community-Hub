@@ -4409,21 +4409,33 @@ impl RchCore {
                 reason,
             )));
         }
-        if let Some(required_capability) = required_capability(command.command_type.as_str())
-            && self.authorization_required
-            && !self.registered_member_allows(command, required_capability)
-            && !self.has_identity_capability(&command.source.rns_identity, required_capability)
-            && !self.global_operation_right_allows(command, required_capability)
-            && !self.has_mission_access_operation(command, required_capability)
-        {
-            return Some(MissionSyncResponse::results(
-                Self::rejected_result_with_capabilities(
-                    command,
-                    "unauthorized",
-                    format!("Capability '{required_capability}' is required"),
-                    vec![required_capability.to_string()],
-                ),
-            ));
+        if self.authorization_required {
+            let mut required = Vec::new();
+            if let Some(cap) = required_capability(command.command_type.as_str()) {
+                required.push(cap);
+            }
+            if command.command_type == "mission.registry.assignment.assign_with_asset"
+                && optional_text(&command.args, &["asset_uid"]).is_none()
+            {
+                required.push("mission.registry.asset.write");
+            }
+            for required_capability in required {
+                if !self.registered_member_allows(command, required_capability)
+                    && !self
+                        .has_identity_capability(&command.source.rns_identity, required_capability)
+                    && !self.global_operation_right_allows(command, required_capability)
+                    && !self.has_mission_access_operation(command, required_capability)
+                {
+                    return Some(MissionSyncResponse::results(
+                        Self::rejected_result_with_capabilities(
+                            command,
+                            "unauthorized",
+                            format!("Capability '{required_capability}' is required"),
+                            vec![required_capability.to_string()],
+                        ),
+                    ));
+                }
+            }
         }
         None
     }

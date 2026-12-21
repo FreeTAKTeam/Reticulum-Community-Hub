@@ -1,4 +1,4 @@
-import { post, put, request } from "./client";
+import { isMissingRouteError, post, put, request } from "./client";
 import { endpoints } from "./endpoints";
 import type { MissionAccessAssignmentRecord, OperationRightGrantRecord } from "../types/api";
 
@@ -31,15 +31,10 @@ export interface RightsBatchApplyResponse {
   applied_grants?: unknown[];
 }
 
-const isUnsupportedBatchEndpoint = (error: unknown): boolean => {
-  const status = (error as { status?: number } | null)?.status;
-  return status === 404 || status === 405;
-};
-
 /**
  * Applies mission-access and operation-right changes atomically on Rust `r3akt-rch-server`.
  * Falls back to legacy sequential `PUT`/`DELETE` calls only when talking to a server without
- * `POST /api/r3akt/rights/batch` (HTTP 404/405, e.g. Python RCH 2.9.x).
+ * `POST /api/r3akt/rights/batch` (bare HTTP 404 "Not Found" or 405, e.g. Python RCH 2.9.x).
  */
 export const applyRightsBatch = async (payload: RightsBatchApplyRequest): Promise<void> => {
   if (payload.mission_access_changes.length === 0 && payload.grant_changes.length === 0) {
@@ -50,7 +45,7 @@ export const applyRightsBatch = async (payload: RightsBatchApplyRequest): Promis
     await post<RightsBatchApplyResponse>(`${endpoints.r3aktRightsGrants.replace(/\/grants$/, "")}/batch`, payload);
     return;
   } catch (error) {
-    if (!isUnsupportedBatchEndpoint(error)) {
+    if (!isMissingRouteError(error)) {
       throw error;
     }
   }

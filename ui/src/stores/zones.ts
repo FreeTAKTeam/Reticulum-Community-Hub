@@ -23,11 +23,15 @@ export type Zone = {
 type ZoneCreateResponse = {
   zone_id?: string;
   created_at?: string;
+  area_m2?: number;
+  centroid?: ZonePoint;
 };
 
 type ZoneUpdateResponse = {
   status?: string;
   updated_at?: string;
+  area_m2?: number;
+  centroid?: ZonePoint;
 };
 
 type ZoneDeleteResponse = {
@@ -111,10 +115,22 @@ export const useZonesStore = defineStore("zones", () => {
   const createZone = async (payload: { name: string; points: Array<{ lat: number; lon: number }> }) => {
     const response = await post<ZoneCreateResponse>(endpoints.zones, payload);
     const now = new Date().toISOString();
+    const areaM2 =
+      typeof response.area_m2 === "number" && Number.isFinite(response.area_m2) ? response.area_m2 : undefined;
+    const centroid =
+      response.centroid &&
+      typeof response.centroid.lat === "number" &&
+      Number.isFinite(response.centroid.lat) &&
+      typeof response.centroid.lon === "number" &&
+      Number.isFinite(response.centroid.lon)
+        ? { lat: response.centroid.lat, lon: response.centroid.lon }
+        : undefined;
     const created: Zone = {
       id: response.zone_id ?? fallbackZoneId(),
       name: payload.name.trim(),
       points: payload.points.map((point) => ({ lat: point.lat, lon: point.lon })),
+      areaM2,
+      centroid,
       createdAt: response.created_at ?? now,
       updatedAt: response.created_at ?? now,
     };
@@ -135,17 +151,29 @@ export const useZonesStore = defineStore("zones", () => {
     }
     const response = await patch<ZoneUpdateResponse>(`${endpoints.zones}/${zoneId}`, body);
     const updatedAt = response.updated_at ?? new Date().toISOString();
+    const nextAreaM2 =
+      typeof response.area_m2 === "number" && Number.isFinite(response.area_m2) ? response.area_m2 : undefined;
+    const nextCentroid =
+      response.centroid &&
+      typeof response.centroid.lat === "number" &&
+      Number.isFinite(response.centroid.lat) &&
+      typeof response.centroid.lon === "number" &&
+      Number.isFinite(response.centroid.lon)
+        ? { lat: response.centroid.lat, lon: response.centroid.lon }
+        : undefined;
     zones.value = zones.value.map((zone) => {
       if (zone.id !== zoneId) {
         return zone;
       }
+      const pointsChanged = payload.points !== undefined;
       return {
         ...zone,
         name: payload.name !== undefined ? payload.name.trim() : zone.name,
-        points:
-          payload.points !== undefined
-            ? payload.points.map((point) => ({ lat: point.lat, lon: point.lon }))
-            : zone.points,
+        points: pointsChanged
+          ? payload.points!.map((point) => ({ lat: point.lat, lon: point.lon }))
+          : zone.points,
+        areaM2: pointsChanged ? nextAreaM2 : (nextAreaM2 ?? zone.areaM2),
+        centroid: pointsChanged ? nextCentroid : (nextCentroid ?? zone.centroid),
         updatedAt,
       };
     });

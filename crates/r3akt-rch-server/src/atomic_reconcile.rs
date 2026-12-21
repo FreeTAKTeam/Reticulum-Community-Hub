@@ -160,3 +160,23 @@ pub(super) async fn assign_r3akt_task_with_asset(
     )
     .map(Json)
 }
+
+pub(super) fn insert_zone_geometry_fields(payload: &mut Value, points: &[super::ZonePointRecord]) {
+    let geo_points: Vec<r3akt_map_core::zone_geometry::ZoneGeoPoint> = points
+        .iter()
+        .map(|point| r3akt_map_core::zone_geometry::ZoneGeoPoint {
+            lat: point.lat,
+            lon: point.lon,
+        })
+        .collect();
+    if let (Some(metrics), Some(map)) = (
+        r3akt_map_core::zone_geometry::compute_zone_metrics(&geo_points),
+        payload.as_object_mut(),
+    ) {
+        map.insert("area_m2".to_string(), json!(metrics.area_m2));
+        map.insert(
+            "centroid".to_string(),
+            json!({ "lat": metrics.centroid.lat, "lon": metrics.centroid.lon }),
+        );
+    }
+}

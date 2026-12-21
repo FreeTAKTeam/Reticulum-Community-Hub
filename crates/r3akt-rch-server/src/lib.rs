@@ -15050,13 +15050,12 @@ async fn create_zone(
         persist_zone_row(&state, &zone)?;
         zones.insert(zone_id.clone(), zone.clone());
     }
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "zone_id": zone_id,
-            "created_at": iso8601_from_unix_ms(now_ms)
-        })),
-    ))
+    let mut response = json!({
+        "zone_id": zone_id,
+        "created_at": iso8601_from_unix_ms(now_ms)
+    });
+    atomic_reconcile::insert_zone_geometry_fields(&mut response, &zone.points);
+    Ok((StatusCode::CREATED, Json(response)))
 }
 
 async fn patch_zone(
@@ -15073,7 +15072,7 @@ async fn patch_zone(
         .map(|value| validate_python_name_field(value, "name"))
         .transpose()?;
     let updated_at = unix_now_ms();
-    {
+    let updated_points = {
         let mut zones = state
             .zones
             .write()
@@ -15100,12 +15099,16 @@ async fn patch_zone(
             update(&mut zone);
             ZoneRecord::from(zone)
         };
+        let points = zone.points.clone();
         zones.insert(zone_id.clone(), zone);
+        points
     };
-    Ok(Json(json!({
+    let mut response = json!({
         "status": "ok",
         "updated_at": iso8601_from_unix_ms(updated_at)
-    })))
+    });
+    atomic_reconcile::insert_zone_geometry_fields(&mut response, &updated_points);
+    Ok(Json(response))
 }
 
 fn parse_zone_create_payload(input: Value) -> Result<ZoneCreatePayload, ApiError> {
@@ -15209,14 +15212,6 @@ fn zone_not_found(zone_id: &str) -> ApiError {
 }
 
 fn zone_to_python_value(zone: &ZoneRecord) -> Value {
-    let geo_points: Vec<r3akt_map_core::zone_geometry::ZoneGeoPoint> = zone
-        .points
-        .iter()
-        .map(|point| r3akt_map_core::zone_geometry::ZoneGeoPoint {
-            lat: point.lat,
-            lon: point.lon,
-        })
-        .collect();
     let mut payload = json!({
         "zone_id": zone.zone_id,
         "name": zone.name,
@@ -15226,16 +15221,7 @@ fn zone_to_python_value(zone: &ZoneRecord) -> Value {
         "created_at": iso8601_from_unix_ms(zone.created_ts_ms),
         "updated_at": iso8601_from_unix_ms(zone.updated_ts_ms)
     });
-    if let (Some(metrics), Some(map)) = (
-        r3akt_map_core::zone_geometry::compute_zone_metrics(&geo_points),
-        payload.as_object_mut(),
-    ) {
-        map.insert("area_m2".to_string(), json!(metrics.area_m2));
-        map.insert(
-            "centroid".to_string(),
-            json!({ "lat": metrics.centroid.lat, "lon": metrics.centroid.lon }),
-        );
-    }
+    atomic_reconcile::insert_zone_geometry_fields(&mut payload, &zone.points);
     payload
 }
 
