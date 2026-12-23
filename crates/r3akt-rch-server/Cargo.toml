@@ -15,6 +15,7 @@ futures-util.workspace = true
 r3akt-library-core.workspace = true
 rpp-core.workspace = true
 hex.workspace = true
+mimalloc.workspace = true
 rns-transport.workspace = true
 r3akt-map-core.workspace = true
 r3akt-protocol.workspace = true

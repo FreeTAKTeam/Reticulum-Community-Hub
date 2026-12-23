@@ -1,6 +1,10 @@
 use r3akt_rch_server::{AppState, request_runtime_exit, shutdown_runtime_for_exit};
 use tokio::task::JoinHandle;
 
+// glibc's per-thread arenas kept hundreds of MiB of freed memory until it was swapped out (#391).
+#[global_allocator]
+static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 pub(super) fn cleanup_after_startup_failure(state: &AppState, phase: &str) {
     if let Err(error) = shutdown_runtime_for_exit(state) {
         eprintln!("runtime cleanup after {phase} failure: {error}");

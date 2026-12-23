@@ -51,6 +51,8 @@ axum = { version = "0.8", features = ["ws", "multipart"] }
 csv = "1.3"
 futures-util = "0.3"
 http-body-util = "0.1"
+# no_thp: without it mimalloc asks Linux for 2 MiB huge pages, which inflates RSS (Fabric #709).
+mimalloc = { version = "0.1.52", features = ["no_thp"] }
 native-tls = "0.2"
 prost = "0.14"
 quick-xml = "0.41"
