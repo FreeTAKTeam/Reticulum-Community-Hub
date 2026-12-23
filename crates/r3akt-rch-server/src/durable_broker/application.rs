@@ -41,27 +41,71 @@ pub(super) fn apply_with_store(
             event.position
         )));
     }
+    let is_inbound = matches!(event.event_type.as_str(), "inbound" | "bootstrap_message");
+    let decoded_inbound = if is_inbound {
+        let source = state.reticulumd_source.as_deref().ok_or_else(|| {
+            ApiError::ServiceUnavailable("RCH service destination required".into())
+        })?;
+        Some(r3akt_transport_rns::reticulumd_event_payload_to_payloads(
+            &event.payload,
+            source,
+        ))
+    } else {
+        None
+    };
     // Same lock order as HTTP writers: projections precede the SQLite write reservation.
-    let mut markers = state
-        .markers
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut zones = state
-        .zones
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut clients = state
-        .clients
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut topics = state
-        .topics
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut subscribers = state
-        .subscribers
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    // Outbound admission and delivery receipts only mutate `messages` and `system_events`,
+    // so skip locking the other 6 projections on those hot paths.
+    let mut markers = if is_inbound {
+        Some(
+            state
+                .markers
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
+    let mut zones = if is_inbound {
+        Some(
+            state
+                .zones
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
+    let mut clients = if is_inbound {
+        Some(
+            state
+                .clients
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
+    let mut topics = if is_inbound {
+        Some(
+            state
+                .topics
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
+    let mut subscribers = if is_inbound {
+        Some(
+            state
+                .subscribers
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
     let mut messages = state
         .messages
         .write()
@@ -70,10 +114,16 @@ pub(super) fn apply_with_store(
         .system_events
         .write()
         .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut telemetry_records = state
-        .telemetry_records
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let mut telemetry_records = if is_inbound {
+        Some(
+            state
+                .telemetry_records
+                .write()
+                .map_err(|e| ApiError::Internal(e.to_string()))?,
+        )
+    } else {
+        None
+    };
     let mut unit = store
         .begin_inbox_application(consumer, &event, false)
         .map_err(storage)?;
@@ -118,15 +168,11 @@ pub(super) fn apply_with_store(
         }
         "inbound" | "bootstrap_message" => {
             let message = event.payload.get("message").unwrap_or(&Value::Null);
-            let source = state.reticulumd_source.as_deref().ok_or_else(|| {
-                ApiError::ServiceUnavailable("RCH service destination required".into())
-            })?;
-            match r3akt_transport_rns::reticulumd_event_payload_to_payloads(&event.payload, source)
-            {
-                Err(error) => unit
+            match decoded_inbound {
+                Some(Err(error)) => unit
                     .reject(&format!("malformed supported inbound: {error}"))
                     .map_err(storage)?,
-                Ok(decoded) => {
+                Some(Ok(decoded)) => {
                     for (kind, diagnostics) in [
                         ("command", &decoded.command_diagnostics),
                         ("telemetry", &decoded.telemetry_diagnostics),
@@ -192,6 +238,7 @@ pub(super) fn apply_with_store(
                         }
                     }
                 }
+                None => {}
             }
         }
         other => {
@@ -211,42 +258,52 @@ pub(super) fn apply_with_store(
     unit.stage_system_event(&system_event).map_err(storage)?;
     let delta = unit.commit_delta().map_err(storage)?;
     super::super::message_residency::record_command(state, &delta);
-    let markers_changed = delta.before.markers != delta.after.markers;
-    publish_delta(
-        &mut markers,
-        &delta.before.markers,
-        delta.after.markers,
-        |r| r.object_destination_hash.clone(),
-        MarkerRecord::from,
-    );
-    publish_delta(
-        &mut zones,
-        &delta.before.zones,
-        delta.after.zones,
-        |r| r.zone_id.clone(),
-        ZoneRecord::from,
-    );
-    publish_delta(
-        &mut clients,
-        &delta.before.clients,
-        delta.after.clients,
-        |r| normalize_identity_key(&r.identity).unwrap_or_else(|| r.identity.clone()),
-        ClientRecord::from,
-    );
-    publish_delta(
-        &mut topics,
-        &delta.before.topics,
-        delta.after.topics,
-        |r| r.topic_id.clone(),
-        TopicRecord::from,
-    );
-    publish_delta(
-        &mut subscribers,
-        &delta.before.subscribers,
-        delta.after.subscribers,
-        |r| SubscriberRecord::from(r.clone()).subscriber_id,
-        SubscriberRecord::from,
-    );
+    let markers_changed = is_inbound && delta.before.markers != delta.after.markers;
+    if let Some(markers) = markers.as_mut() {
+        publish_delta(
+            markers,
+            &delta.before.markers,
+            delta.after.markers,
+            |r| r.object_destination_hash.clone(),
+            MarkerRecord::from,
+        );
+    }
+    if let Some(zones) = zones.as_mut() {
+        publish_delta(
+            zones,
+            &delta.before.zones,
+            delta.after.zones,
+            |r| r.zone_id.clone(),
+            ZoneRecord::from,
+        );
+    }
+    if let Some(clients) = clients.as_mut() {
+        publish_delta(
+            clients,
+            &delta.before.clients,
+            delta.after.clients,
+            |r| normalize_identity_key(&r.identity).unwrap_or_else(|| r.identity.clone()),
+            ClientRecord::from,
+        );
+    }
+    if let Some(topics) = topics.as_mut() {
+        publish_delta(
+            topics,
+            &delta.before.topics,
+            delta.after.topics,
+            |r| r.topic_id.clone(),
+            TopicRecord::from,
+        );
+    }
+    if let Some(subscribers) = subscribers.as_mut() {
+        publish_delta(
+            subscribers,
+            &delta.before.subscribers,
+            delta.after.subscribers,
+            |r| SubscriberRecord::from(r.clone()).subscriber_id,
+            SubscriberRecord::from,
+        );
+    }
     for record in &published {
         if let Some(existing) = messages
             .iter_mut()
@@ -286,12 +343,14 @@ pub(super) fn apply_with_store(
         let excess = system_events.len() - 200;
         system_events.drain(..excess);
     }
-    for record in &telemetry {
-        telemetry_records.retain(|old| {
-            !old.peer_destination
-                .eq_ignore_ascii_case(&record.peer_destination)
-        });
-        telemetry_records.push(record.clone());
+    if let Some(telemetry_records) = telemetry_records.as_mut() {
+        for record in &telemetry {
+            telemetry_records.retain(|old| {
+                !old.peer_destination
+                    .eq_ignore_ascii_case(&record.peer_destination)
+            });
+            telemetry_records.push(record.clone());
+        }
     }
     drop(telemetry_records);
     drop(system_events);

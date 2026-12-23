@@ -88,15 +88,15 @@ pub fn ensure_schema(connection: &Connection) -> Result<(), StoreError> {
     Ok(())
 }
 
+mod batch;
+pub use batch::upsert_operator_sample;
+
 /// # Errors
 /// Propagates SQLite and stored-record decoding errors.
 pub fn get(connection: &Connection, id: &str) -> Result<Option<SensorOrigin>, StoreError> {
     let raw: Option<String> = connection
-        .query_row(
-            "SELECT json FROM r3s_sensor_origins WHERE origin_id=?1",
-            [id],
-            |row| row.get(0),
-        )
+        .prepare_cached("SELECT json FROM r3s_sensor_origins WHERE origin_id=?1")?
+        .query_row([id], |row| row.get(0))
         .optional()?;
     raw.map(|raw| serde_json::from_str(&raw).map_err(StoreError::from))
         .transpose()
@@ -114,27 +114,29 @@ pub fn list(connection: &Connection) -> Result<Vec<SensorOrigin>, StoreError> {
 /// # Errors
 /// Propagates SQLite and stored-record decoding errors.
 pub fn list_including_deleted(connection: &Connection) -> Result<Vec<SensorOrigin>, StoreError> {
-    let mut statement =
-        connection.prepare("SELECT json FROM r3s_sensor_origins ORDER BY origin_id LIMIT ?1")?;
-    let rows = statement.query_map([MAX_ORIGINS], |row| row.get::<_, String>(0))?;
+    let mut statement = connection
+        .prepare_cached("SELECT json FROM r3s_sensor_origins ORDER BY origin_id LIMIT ?1")?;
+    let mut rows = statement.query([MAX_ORIGINS])?;
     let mut result = Vec::new();
-    for row in rows {
-        let record: SensorOrigin = serde_json::from_str(&row?)?;
+    while let Some(row) = rows.next()? {
+        let raw = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+        let record: SensorOrigin = serde_json::from_str(raw)?;
         result.push(record);
     }
     Ok(result)
 }
 
 fn save(connection: &Connection, origin: &SensorOrigin) -> Result<(), StoreError> {
-    connection.execute(
-        "INSERT INTO r3s_sensor_origins(origin_id,writer_id,json) VALUES (?1,?2,?3)
-        ON CONFLICT(origin_id) DO UPDATE SET json=excluded.json",
-        params![
+    connection
+        .prepare_cached(
+            "INSERT INTO r3s_sensor_origins(origin_id,writer_id,json) VALUES (?1,?2,?3)
+             ON CONFLICT(origin_id) DO UPDATE SET json=excluded.json",
+        )?
+        .execute(params![
             origin.origin_id,
             origin.writer_id,
             serde_json::to_string(origin)?
-        ],
-    )?;
+        ])?;
     Ok(())
 }
 

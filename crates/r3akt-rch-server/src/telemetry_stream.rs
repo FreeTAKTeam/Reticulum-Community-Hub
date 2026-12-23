@@ -25,7 +25,7 @@ pub(super) async fn handle_telemetry_socket(
         return;
     }
 
-    let mut allowed_destinations: Option<Vec<String>> = None;
+    let mut allowed_destinations: Option<std::collections::HashSet<String>> = None;
     let mut event_receiver: Option<broadcast::Receiver<TelemetryRecord>> = None;
     let mut marker_receiver: Option<broadcast::Receiver<()>> = None;
     let mut ping_interval = tokio::time::interval(WS_PING_INTERVAL);
@@ -85,7 +85,7 @@ pub(super) async fn handle_telemetry_socket(
                             Ok(entries) => {
                                 if let Some(topic_id) = topic_id.as_deref() {
                                     allowed_destinations = match topic_subscriber_destinations(&state, topic_id) {
-                                        Ok(destinations) => Some(destinations),
+                                        Ok(destinations) => Some(destinations.into_iter().collect()),
                                         Err(error) => {
                                             send_ws_json_best_effort(
                                                 &mut socket,
@@ -141,7 +141,7 @@ pub(super) async fn handle_telemetry_socket(
                     }
                     Err(broadcast::error::RecvError::Closed) => break,
                 };
-                if !telemetry_matches_subscription(&record, allowed_destinations.as_deref()) {
+                if !telemetry_matches_subscription(&record, allowed_destinations.as_ref()) {
                     continue;
                 }
                 send_ws_json_best_effort(
@@ -168,7 +168,7 @@ pub(super) async fn handle_telemetry_socket(
 
 fn telemetry_matches_subscription(
     record: &TelemetryRecord,
-    allowed_destinations: Option<&[String]>,
+    allowed_destinations: Option<&std::collections::HashSet<String>>,
 ) -> bool {
     allowed_destinations.is_none_or(|destinations| destinations.contains(&record.peer_destination))
 }

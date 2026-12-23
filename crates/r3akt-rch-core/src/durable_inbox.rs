@@ -89,6 +89,14 @@ impl RchSqliteStore {
         Ok(())
     }
     pub fn enable_durable_inbox(&self) -> Result<(), RchCoreError> {
+        if self.durable_inbox_enabled.get() {
+            let n = self.durable_inbox_checks.get().wrapping_add(1);
+            self.durable_inbox_checks.set(n);
+            if n.trailing_zeros() >= 6 {
+                self.checkpoint_oversized_wal()?;
+            }
+            return Ok(());
+        }
         let version: String = self
             .connection
             .query_row("SELECT sqlite_version()", [], |r| r.get(0))?;
@@ -114,6 +122,9 @@ impl RchSqliteStore {
         let page_size: i64 = self
             .connection
             .query_row("PRAGMA page_size", [], |r| r.get(0))?;
+        if let Ok(ps) = u64::try_from(page_size) {
+            self.cached_page_size.set(ps);
+        }
         let page_limit = (512 * 1024 * 1024) / page_size;
         self.connection
             .pragma_update(None, "max_page_count", page_limit)?;
@@ -146,6 +157,11 @@ impl RchSqliteStore {
             "INSERT OR IGNORE INTO rch_broker_profile(singleton,min_writer) VALUES(1,1)",
             [],
         )?;
+        self.checkpoint_oversized_wal()?;
+        self.durable_inbox_enabled.set(true);
+        Ok(())
+    }
+    fn checkpoint_oversized_wal(&self) -> Result<(), RchCoreError> {
         if let Some(path) = self.connection.path() {
             let size = match std::fs::metadata(format!("{path}-wal")) {
                 Ok(m) => m.len(),
