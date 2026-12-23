@@ -51,6 +51,7 @@ mod chat_scope;
 mod command_persistence;
 mod library_routes;
 mod library_rpp;
+mod sqlite_read_helpers;
 use chat_scope::message_scope;
 mod first_run_setup;
 mod host_metrics;
@@ -15254,16 +15255,13 @@ async fn list_checklist_templates(State(state): State<AppState>) -> Result<Json<
     if state.sqlite_path.is_none() {
         return Ok(Json(json!({ "templates": [] })));
     }
-    let path = state
-        .sqlite_path
-        .as_ref()
-        .ok_or_else(|| ApiError::ServiceUnavailable("Checklist reads unavailable".to_string()))?;
-    let store = RchSqliteStore::open(path.as_ref())
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    store
-        .load_checklist_template_list_value()
-        .map_err(|error| ApiError::Internal(error.to_string()))
-        .map(Json)
+    sqlite_read_helpers::run_sqlite_read_blocking(&state, "Checklist reads unavailable", |store| {
+        store
+            .load_checklist_template_list_value()
+            .map_err(|error| ApiError::Internal(error.to_string()))
+    })
+    .await
+    .map(Json)
 }
 
 async fn list_checklists(
@@ -15278,17 +15276,13 @@ async fn list_checklists(
     if state.sqlite_path.is_none() {
         return Ok(Json(json!({ "checklists": [] })).into_response());
     }
-    let path = state
-        .sqlite_path
-        .as_ref()
-        .ok_or_else(|| ApiError::ServiceUnavailable("Checklist reads unavailable".to_string()))?;
-    let store = RchSqliteStore::open(path.as_ref())
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    store
-        .load_checklist_list_value()
-        .map_err(|error| ApiError::Internal(error.to_string()))
-        .map(Json)
-        .map(IntoResponse::into_response)
+    sqlite_read_helpers::run_sqlite_read_blocking(&state, "Checklist reads unavailable", |store| {
+        store
+            .load_checklist_list_value()
+            .map_err(|error| ApiError::Internal(error.to_string()))
+    })
+    .await
+    .map(|value| Json(value).into_response())
 }
 
 fn accepts_html(headers: &HeaderMap) -> bool {
@@ -15312,14 +15306,7 @@ fn ui_index_response(state: &AppState) -> Result<Option<Response>, ApiError> {
 }
 
 fn ui_index_response_from_path(ui_dist_path: &FsPath) -> Result<Response, ApiError> {
-    let index_path = ui_dist_path.join("index.html");
-    let body = std::fs::read_to_string(&index_path).map_err(|error| {
-        ApiError::Internal(format!(
-            "failed to read UI index at {}: {error}",
-            index_path.display()
-        ))
-    })?;
-    let body = root_relative_spa_index_assets(body);
+    let body = sqlite_read_helpers::cached_spa_index_html(ui_dist_path)?;
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
@@ -15329,7 +15316,7 @@ fn ui_index_response_from_path(ui_dist_path: &FsPath) -> Result<Response, ApiErr
         )
         .header(header::PRAGMA, "no-cache")
         .header(header::EXPIRES, "0")
-        .body(Body::from(body))
+        .body(Body::from(body.as_ref().to_owned()))
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
 
@@ -15719,18 +15706,21 @@ async fn list_r3akt_domain_events(
     if state.sqlite_path.is_none() {
         return Ok(Json(json!([])));
     }
-    let path = state
-        .sqlite_path
-        .as_ref()
-        .ok_or_else(|| ApiError::ServiceUnavailable("R3AKT reads unavailable".to_string()))?;
-    let store = RchSqliteStore::open(path.as_ref())
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let payload = store
-        .load_audit_events_desc(limit)
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .into_iter()
-        .map(|event| r3akt_domain_event_value(event, query.include_payload.unwrap_or(true)))
-        .collect::<Vec<_>>();
+    let include_payload = query.include_payload.unwrap_or(true);
+    let payload = sqlite_read_helpers::run_sqlite_read_blocking(
+        &state,
+        "R3AKT reads unavailable",
+        move |store| {
+            let events = store
+                .load_audit_events_desc(limit)
+                .map_err(|error| ApiError::Internal(error.to_string()))?;
+            Ok(events
+                .into_iter()
+                .map(|event| r3akt_domain_event_value(event, include_payload))
+                .collect::<Vec<_>>())
+        },
+    )
+    .await?;
     Ok(Json(json!(payload)))
 }
 
@@ -15742,32 +15732,30 @@ async fn list_r3akt_domain_snapshots(
     if state.sqlite_path.is_none() {
         return Ok(Json(json!([])));
     }
-    let path = state
-        .sqlite_path
-        .as_ref()
-        .ok_or_else(|| ApiError::ServiceUnavailable("R3AKT reads unavailable".to_string()))?;
-    let store = RchSqliteStore::open(path.as_ref())
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let snapshot = store
-        .load_r3akt_read_snapshot()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    if rch_snapshot_is_empty(&snapshot) {
-        return Ok(Json(json!([])));
-    }
-    let created_ts_ms = store
-        .load_audit_events_desc(1)
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .first()
-        .map_or_else(unix_now_ms, |event| event.timestamp_ms);
-    let payload = vec![json!({
-        "snapshot_uid": "rust-rch-core-snapshot",
-        "domain": "r3akt",
-        "aggregate_type": "rch_core",
-        "aggregate_uid": "state",
-        "version": 1,
-        "state": snapshot,
-        "created_at": iso8601_from_unix_ms(created_ts_ms),
-    })];
+    let payload =
+        sqlite_read_helpers::run_sqlite_read_blocking(&state, "R3AKT reads unavailable", |store| {
+            let snapshot = store
+                .load_r3akt_read_snapshot()
+                .map_err(|error| ApiError::Internal(error.to_string()))?;
+            if rch_snapshot_is_empty(&snapshot) {
+                return Ok(Vec::new());
+            }
+            let created_ts_ms = store
+                .load_audit_events_desc(1)
+                .map_err(|error| ApiError::Internal(error.to_string()))?
+                .first()
+                .map_or_else(unix_now_ms, |event| event.timestamp_ms);
+            Ok(vec![json!({
+                "snapshot_uid": "rust-rch-core-snapshot",
+                "domain": "r3akt",
+                "aggregate_type": "rch_core",
+                "aggregate_uid": "state",
+                "version": 1,
+                "state": snapshot,
+                "created_at": iso8601_from_unix_ms(created_ts_ms),
+            })])
+        })
+        .await?;
     Ok(Json(json!(payload)))
 }
 

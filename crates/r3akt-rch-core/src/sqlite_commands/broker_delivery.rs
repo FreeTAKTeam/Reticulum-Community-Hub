@@ -1,13 +1,30 @@
 use super::{MessageRecord, RchCommandTransaction, RchCoreError, params};
 use rusqlite::OptionalExtension;
 
+#[derive(serde::Deserialize)]
+struct DispatchPayloadDestination {
+    request: DispatchRequestDestination,
+}
+
+#[derive(serde::Deserialize)]
+struct DispatchRequestDestination {
+    #[serde(default)]
+    destination: Option<serde_json::Value>,
+}
+
 impl RchCommandTransaction<'_> {
     pub fn stage_operation_admission(
         &self,
         operation: &str,
         daemon_id: &str,
     ) -> Result<Option<MessageRecord>, RchCoreError> {
-        let row:Option<(String,Option<String>)>=self.transaction.query_row("SELECT message_id,daemon_message_id FROM rch_broker_dispatch WHERE operation_id=?1",[operation],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+        let row: Option<(String, Option<String>)> = self
+            .transaction
+            .prepare_cached(
+                "SELECT message_id,daemon_message_id FROM rch_broker_dispatch WHERE operation_id=?1",
+            )?
+            .query_row([operation], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
         let Some((parent, previous)) = row else {
             return Ok(None);
         };
@@ -16,15 +33,23 @@ impl RchCommandTransaction<'_> {
                 "operation admission has conflicting message identifier".into(),
             ));
         }
-        self.transaction.execute("UPDATE rch_broker_dispatch SET state=CASE WHEN state='pending' THEN 'admitted' ELSE state END,daemon_message_id=?1 WHERE operation_id=?2",params![daemon_id,operation])?;
-        self.aggregate_broker_message(&parent).map(Some)
+        self.transaction
+            .prepare_cached("UPDATE rch_broker_dispatch SET state=CASE WHEN state='pending' THEN 'admitted' ELSE state END,daemon_message_id=?1 WHERE operation_id=?2")?
+            .execute(params![daemon_id, operation])?;
+        self.aggregate_broker_message(&parent, None).map(Some)
     }
     pub fn stage_broker_receipt(
         &self,
         daemon_id: &str,
         status: &str,
     ) -> Result<Option<MessageRecord>, RchCoreError> {
-        let row:Option<(String,String,String)>=self.transaction.query_row("SELECT operation_id,message_id,receipt_status FROM rch_broker_dispatch WHERE daemon_message_id=?1",[daemon_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        let row: Option<(String, String, String)> = self
+            .transaction
+            .prepare_cached(
+                "SELECT operation_id,message_id,receipt_status FROM rch_broker_dispatch WHERE daemon_message_id=?1",
+            )?
+            .query_row([daemon_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .optional()?;
         let Some((operation, parent, prior)) = row else {
             return Ok(None);
         };
@@ -59,13 +84,14 @@ impl RchCommandTransaction<'_> {
             )
         };
         if !(terminal(&prior) || prior == "sent" && matches!(status, "queued" | "sending")) {
-            self.transaction.execute("UPDATE rch_broker_dispatch SET receipt_status=?1,state=CASE WHEN ?2 THEN 'terminal' ELSE state END WHERE operation_id=?3",params![status,terminal(status),operation])?;
+            self.transaction
+                .prepare_cached("UPDATE rch_broker_dispatch SET receipt_status=?1,state=CASE WHEN ?2 THEN 'terminal' ELSE state END WHERE operation_id=?3")?
+                .execute(params![status, terminal(status), operation])?;
         }
-        let mut message = self.aggregate_broker_message(&parent)?;
+        let receipt_value = serde_json::json!(raw_status.chars().take(512).collect::<String>());
+        let message =
+            self.aggregate_broker_message(&parent, Some(("last_broker_receipt", receipt_value)))?;
         self.confirm_delivered_sensor_metadata(&message)?;
-        message.delivery_metadata["last_broker_receipt"] =
-            serde_json::json!(raw_status.chars().take(512).collect::<String>());
-        self.stage_message(&message)?;
         Ok(Some(message))
     }
     pub fn stage_broker_rejection(
@@ -73,23 +99,27 @@ impl RchCommandTransaction<'_> {
         operation: &str,
         reason: &str,
     ) -> Result<MessageRecord, RchCoreError> {
-        let parent: String = self.transaction.query_row(
-            "SELECT message_id FROM rch_broker_dispatch WHERE operation_id=?1",
-            [operation],
-            |r| r.get(0),
-        )?;
-        self.transaction.execute("UPDATE rch_broker_dispatch SET state='terminal',receipt_status='rejected' WHERE operation_id=?1 AND state='pending'",[operation])?;
-        let mut message = self.aggregate_broker_message(&parent)?;
-        message.delivery_metadata["broker_rejection"] =
-            serde_json::json!(reason.chars().take(512).collect::<String>());
-        self.stage_message(&message)?;
-        Ok(message)
+        let parent: String = self
+            .transaction
+            .prepare_cached("SELECT message_id FROM rch_broker_dispatch WHERE operation_id=?1")?
+            .query_row([operation], |r| r.get(0))?;
+        self.transaction
+            .prepare_cached("UPDATE rch_broker_dispatch SET state='terminal',receipt_status='rejected' WHERE operation_id=?1 AND state='pending'")?
+            .execute([operation])?;
+        let reason_value = serde_json::json!(reason.chars().take(512).collect::<String>());
+        self.aggregate_broker_message(&parent, Some(("broker_rejection", reason_value)))
     }
-    fn aggregate_broker_message(&self, parent: &str) -> Result<MessageRecord, RchCoreError> {
+    fn aggregate_broker_message(
+        &self,
+        parent: &str,
+        extra_metadata: Option<(&str, serde_json::Value)>,
+    ) -> Result<MessageRecord, RchCoreError> {
         let mut message = self.message(parent)?.ok_or_else(|| {
             RchCoreError::RecoveryRequired("durable intent lost its parent message".into())
         })?;
-        let mut statement=self.transaction.prepare("SELECT daemon_message_id,receipt_status,payload FROM rch_broker_dispatch WHERE message_id=?1 ORDER BY operation_id LIMIT 257")?;
+        let mut statement = self.transaction.prepare_cached(
+            "SELECT daemon_message_id,receipt_status,payload FROM rch_broker_dispatch WHERE message_id=?1 ORDER BY operation_id LIMIT 257",
+        )?;
         let rows = statement
             .query_map([parent], |r| {
                 Ok((
@@ -124,10 +154,18 @@ impl RchCommandTransaction<'_> {
             "broker_pending"
         };
         message.delivery_state = state.into();
-        let targets=rows.iter().map(|(id,status,payload)|{
-            let intent:crate::DurableOutboundIntent=serde_json::from_str(payload).map_err(|e|RchCoreError::Decode(e.to_string()))?;
-            Ok(serde_json::json!({"message_id":id,"destination":intent.request.get("destination"),"status":status}))
-        }).collect::<Result<Vec<_>,RchCoreError>>()?;
+        let targets = rows
+            .iter()
+            .map(|(id, status, payload)| {
+                let parsed: DispatchPayloadDestination = serde_json::from_str(payload)
+                    .map_err(|e| RchCoreError::Decode(e.to_string()))?;
+                Ok(serde_json::json!({
+                    "message_id": id,
+                    "destination": parsed.request.destination,
+                    "status": status
+                }))
+            })
+            .collect::<Result<Vec<_>, RchCoreError>>()?;
         if rows.len() == 1 {
             message.delivery_metadata["reticulumd_message_id"] = serde_json::json!(rows[0].0);
         }
@@ -142,6 +180,9 @@ impl RchCommandTransaction<'_> {
         message.delivery_metadata["receipt_pending"] = serde_json::json!(!all_terminal);
         message.delivery_metadata["acked"] = serde_json::json!(all_delivered);
         message.delivery_metadata["retry_scheduled"] = serde_json::json!(false);
+        if let Some((key, value)) = extra_metadata {
+            message.delivery_metadata[key] = value;
+        }
         self.stage_message(&message)?;
         Ok(message)
     }

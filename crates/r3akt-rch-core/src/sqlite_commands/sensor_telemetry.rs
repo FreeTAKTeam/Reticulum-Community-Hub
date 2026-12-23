@@ -11,7 +11,11 @@ fn sensor_error(error: sensors::StoreError) -> RchCoreError {
 }
 pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
     sensors::ensure_schema(connection).map_err(sensor_error)?;
-    connection.execute_batch("CREATE TABLE IF NOT EXISTS r3s_marker_writers(origin_id TEXT PRIMARY KEY,writer_id TEXT NOT NULL); CREATE TABLE IF NOT EXISTS r3s_relay_metadata(origin_id TEXT NOT NULL,destination TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(origin_id,destination));")?;
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS r3s_marker_writers(origin_id TEXT PRIMARY KEY,writer_id TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS r3s_relay_metadata(origin_id TEXT NOT NULL,destination TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(origin_id,destination));
+         CREATE INDEX IF NOT EXISTS idx_rch_telemetry_peer_latest ON rch_telemetry_records (lower(peer_destination), timestamp_s DESC, id DESC);",
+    )?;
     super::marker_pictures::initialize(connection)?;
     super::library::initialize(connection)?;
     Ok(())
@@ -84,63 +88,23 @@ impl RchCommandTransaction<'_> {
             ));
         }
         self.record_sensor_marker_writer(id, writer)?;
-        sensors::bind_origin(
+        let kind = if matches!(
+            marker.category.as_str(),
+            "uav" | "camera" | "fixed" | "vehicle"
+        ) {
+            marker.category.as_str()
+        } else {
+            "mobile"
+        };
+        let position = sensors::upsert_operator_sample(
             &self.transaction,
             id,
             writer,
-            if matches!(
-                marker.category.as_str(),
-                "uav" | "camera" | "fixed" | "vehicle"
-            ) {
-                &marker.category
-            } else {
-                "mobile"
-            },
+            kind,
             &marker.name,
-        )
-        .map_err(sensor_error)?;
-        sensors::upsert_position(&self.transaction, id, writer, position, now)
-            .map_err(sensor_error)?;
-        sensors::upsert_sensors(
-            &self.transaction,
-            id,
-            writer,
-            std::slice::from_ref(sensor),
-            now,
-        )
-        .map_err(sensor_error)?;
-        if let Some(expires_at_ms) = stale_at_ms {
-            r3akt_map_core::sensor_expiry::store(
-                &self.transaction,
-                writer,
-                &r3akt_map_core::sensor_expiry::SensorExpiry {
-                    origin_id: id.into(),
-                    sensor_id: sensor.sensor_id.clone(),
-                    sample_at_ms: sensor.sample_at_ms,
-                    expires_at_ms,
-                },
-            )
-            .map_err(sensor_error)?;
-        }
-        let accepted = sensors::get(&self.transaction, id)
-            .map_err(sensor_error)?
-            .ok_or_else(|| RchCoreError::InvalidPayload("missing accepted origin".into()))?;
-        let position = accepted
-            .position
-            .as_ref()
-            .ok_or_else(|| RchCoreError::InvalidPayload("missing accepted fix".into()))?;
-        let packed = r3akt_map_core::sensor_wire::encode_packed(
-            sensor.sample_at_ms.max(position.fix_at_ms) / 1000,
-            Some(position),
-            std::slice::from_ref(sensor),
-        )
-        .map_err(|e| RchCoreError::InvalidPayload(e.into()))?;
-        sensors::retain_packed(
-            &self.transaction,
-            id,
-            writer,
-            &packed,
-            sensor.sample_at_ms,
+            position,
+            sensor,
+            stale_at_ms,
             now,
         )
         .map_err(sensor_error)?;

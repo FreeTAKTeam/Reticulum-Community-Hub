@@ -2,7 +2,7 @@
 use super::{
     ChatAttachmentRecord, Connection, MessageRecord, RchCoreError, RchSqliteStore, SqlValue, Value,
     decode_msgpack, encode_msgpack, message_queue_projection, params, params_from_iter,
-    sql_optional_text, sql_text, sqlite_read_usize, sqlite_u64,
+    sqlite_read_usize, sqlite_u64,
 };
 use std::fmt::Write;
 
@@ -73,55 +73,75 @@ pub(super) fn write_message(
     record: &MessageRecord,
 ) -> Result<(), RchCoreError> {
     let queue = message_queue_projection(record);
-    let mut columns = vec![
-        ("message_id", sql_text(&record.message_id)),
-        ("delivery_state", sql_text(&queue.delivery_state)),
-        ("dispatch_status", sql_text(&queue.dispatch_status)),
-        (
-            "next_attempt_at_ts_ms",
-            queue
-                .next_attempt_at_ts_ms
-                .map_or(SqlValue::Null, SqlValue::Integer),
-        ),
-        ("attempts", SqlValue::Integer(queue.attempts)),
-        ("priority", SqlValue::Integer(queue.priority)),
-        ("batch_id", sql_optional_text(queue.batch_id.as_deref())),
-        ("created_ts_ms", SqlValue::Integer(queue.created_ts_ms)),
-    ];
-    columns.extend(super::sqlite_command_projections::columns(
-        "rch_messages",
-        record,
-    )?);
-    for (name, value) in &mut columns {
-        if *name == "cache_activity_ts_ms" {
-            *value = SqlValue::Integer(super::utc_now_ms());
-        }
-    }
-    let assignments = columns
-        .iter()
-        .map(|(name, _)| format!("{name}=excluded.{name}"))
-        .chain(["payload=excluded.payload".to_string()])
-        .collect::<Vec<_>>()
-        .join(",");
-    let names = columns
-        .iter()
-        .map(|(name, _)| *name)
-        .chain(["payload"])
-        .collect::<Vec<_>>()
-        .join(",");
-    let mut values = columns
-        .into_iter()
-        .map(|(_, value)| value)
-        .collect::<Vec<_>>();
-    values.push(SqlValue::Blob(encode_msgpack(record)?));
-    let placeholders = (1..=values.len())
-        .map(|index| format!("?{index}"))
-        .collect::<Vec<_>>()
-        .join(",");
-    connection.execute(
-        &format!("INSERT INTO rch_messages({names}) VALUES({placeholders}) ON CONFLICT(message_id COLLATE NOCASE) DO UPDATE SET {assignments}"),
-        params_from_iter(values),
+    let direction = if record.delivery_metadata["direction"].as_str() == Some("inbound") {
+        "inbound"
+    } else {
+        "outbound"
+    };
+    let hidden = record.delivery_metadata["fanout_channel"]
+        .as_str()
+        .is_some_and(|channel| {
+            matches!(
+                channel,
+                "rem_checklist_command"
+                    | "rem_log_command"
+                    | "rem_eam_command"
+                    | "rem_telemetry_command"
+                    | "rem_marker_command"
+                    | "rem_marker_link_command"
+                    | "rem_zone_command"
+            )
+        });
+    let (scope, source) = super::sqlite_chat_pages::scope_projection(record);
+    let resident_bytes = i64::try_from(record.estimated_resident_bytes())
+        .map_err(|e| RchCoreError::Encode(e.to_string()))?;
+    let payload = encode_msgpack(record)?;
+    let mut statement = connection.prepare_cached(
+        "INSERT INTO rch_messages(
+            message_id,delivery_state,dispatch_status,next_attempt_at_ts_ms,attempts,priority,
+            batch_id,created_ts_ms,scope,chat_source,topic_id,destination,sender,direction,
+            chat_visible,cache_activity_ts_ms,resident_bytes,payload
+         ) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+         ON CONFLICT(message_id COLLATE NOCASE) DO UPDATE SET
+            message_id=excluded.message_id,
+            delivery_state=excluded.delivery_state,
+            dispatch_status=excluded.dispatch_status,
+            next_attempt_at_ts_ms=excluded.next_attempt_at_ts_ms,
+            attempts=excluded.attempts,
+            priority=excluded.priority,
+            batch_id=excluded.batch_id,
+            created_ts_ms=excluded.created_ts_ms,
+            scope=excluded.scope,
+            chat_source=excluded.chat_source,
+            topic_id=excluded.topic_id,
+            destination=excluded.destination,
+            sender=excluded.sender,
+            direction=excluded.direction,
+            chat_visible=excluded.chat_visible,
+            cache_activity_ts_ms=excluded.cache_activity_ts_ms,
+            resident_bytes=excluded.resident_bytes,
+            payload=excluded.payload",
     )?;
+    statement.execute(rusqlite::params![
+        record.message_id.as_str(),
+        queue.delivery_state.as_str(),
+        queue.dispatch_status.as_str(),
+        queue.next_attempt_at_ts_ms,
+        queue.attempts,
+        queue.priority,
+        queue.batch_id.as_deref(),
+        queue.created_ts_ms,
+        scope,
+        source,
+        record.topic_id.as_deref(),
+        record.destination.as_deref(),
+        record.sender.as_str(),
+        direction,
+        i64::from(!hidden),
+        super::utc_now_ms(),
+        resident_bytes,
+        payload,
+    ])?;
     Ok(())
 }
 

@@ -118,11 +118,7 @@ impl RchCommandTransaction<'_> {
     pub fn stage_message(&self, record: &MessageRecord) -> Result<(), RchCoreError> {
         super::super::durable_inbox::admit_effect_bytes(
             &self.transaction,
-            record.content.len().saturating_add(
-                serde_json::to_vec(&record.delivery_metadata)
-                    .map_err(|e| RchCoreError::Encode(e.to_string()))?
-                    .len(),
-            ),
+            record.estimated_resident_bytes(),
         )?;
         super::super::sqlite_message_history::write_message(&self.transaction, record)?;
         Ok(())
@@ -131,11 +127,12 @@ impl RchCommandTransaction<'_> {
         &self,
         record: &super::super::SystemEventRecord,
     ) -> Result<(), RchCoreError> {
-        self.transaction.execute(
-            "INSERT INTO rch_system_events(event_id,payload) VALUES(?1,?2)",
-            params![record.event_id, encode_msgpack(record)?],
-        )?;
-        self.transaction.execute("DELETE FROM rch_system_events WHERE id NOT IN (SELECT id FROM rch_system_events ORDER BY id DESC LIMIT 200)",[])?;
+        self.transaction
+            .prepare_cached("INSERT INTO rch_system_events(event_id,payload) VALUES(?1,?2)")?
+            .execute(params![record.event_id, encode_msgpack(record)?])?;
+        self.transaction
+            .prepare_cached("DELETE FROM rch_system_events WHERE id NOT IN (SELECT id FROM rch_system_events ORDER BY id DESC LIMIT 200)")?
+            .execute([])?;
         Ok(())
     }
     pub fn stage_outbound_intent(
@@ -152,11 +149,8 @@ impl RchCommandTransaction<'_> {
             serde_json::to_string(intent).map_err(|e| RchCoreError::Encode(e.to_string()))?;
         let prior: Option<String> = self
             .transaction
-            .query_row(
-                "SELECT payload FROM rch_broker_dispatch WHERE operation_id=?1",
-                [operation_id],
-                |r| r.get(0),
-            )
+            .prepare_cached("SELECT payload FROM rch_broker_dispatch WHERE operation_id=?1")?
+            .query_row([operation_id], |r| r.get(0))
             .optional()?;
         if let Some(prior) = prior {
             let prior: super::super::DurableOutboundIntent =
@@ -176,25 +170,26 @@ impl RchCommandTransaction<'_> {
             ));
         }
         super::super::durable_inbox::admit_effect_bytes(&self.transaction, payload.len())?;
-        let used: i64 = self.transaction.query_row(
-            "SELECT outbox_bytes FROM rch_broker_profile WHERE singleton=1",
-            [],
-            |r| r.get(0),
-        )?;
-        if used.saturating_add(
-            i64::try_from(payload.len()).map_err(|e| RchCoreError::Encode(e.to_string()))?,
-        ) > 128 * 1024 * 1024
-        {
+        let used: i64 = self
+            .transaction
+            .prepare_cached("SELECT outbox_bytes FROM rch_broker_profile WHERE singleton=1")?
+            .query_row([], |r| r.get(0))?;
+        let payload_len =
+            i64::try_from(payload.len()).map_err(|e| RchCoreError::Encode(e.to_string()))?;
+        if used.saturating_add(payload_len) > 128 * 1024 * 1024 {
             return Err(RchCoreError::StorageBackpressure(
                 "durable outbound intent storage reached its bound".into(),
             ));
         }
-        self.stage_message(&intent.message)?;
-        self.transaction.execute("INSERT INTO rch_broker_dispatch(operation_id,message_id,payload,state,daemon_message_id) VALUES(?1,?2,?3,'pending',NULL)",params![operation_id,intent.message.message_id,payload])?;
-        self.transaction.execute(
-            "UPDATE rch_broker_profile SET outbox_bytes=outbox_bytes+?1 WHERE singleton=1",
-            [i64::try_from(payload.len()).map_err(|e| RchCoreError::Encode(e.to_string()))?],
-        )?;
+        super::super::sqlite_message_history::write_message(&self.transaction, &intent.message)?;
+        self.transaction
+            .prepare_cached("INSERT INTO rch_broker_dispatch(operation_id,message_id,payload,state,daemon_message_id) VALUES(?1,?2,?3,'pending',NULL)")?
+            .execute(params![operation_id, intent.message.message_id, payload])?;
+        self.transaction
+            .prepare_cached(
+                "UPDATE rch_broker_profile SET outbox_bytes=outbox_bytes+?1 WHERE singleton=1",
+            )?
+            .execute([payload_len])?;
         self.staged_outbound_intents
             .set(self.staged_outbound_intents.get().saturating_add(1));
         Ok(())
@@ -346,18 +341,25 @@ impl RchCommandTransaction<'_> {
         &self,
         record: &TelemetryRecord,
     ) -> Result<TelemetryRecord, RchCoreError> {
-        let existing:Option<Vec<u8>>=self.transaction.query_row("SELECT payload FROM rch_telemetry_records WHERE lower(peer_destination)=lower(?1) ORDER BY timestamp_s DESC,id DESC LIMIT 1",[&record.peer_destination],|r|r.get(0)).optional()?;
+        let existing: Option<Vec<u8>> = self
+            .transaction
+            .prepare_cached("SELECT payload FROM rch_telemetry_records WHERE lower(peer_destination)=lower(?1) ORDER BY timestamp_s DESC,id DESC LIMIT 1")?
+            .query_row([&record.peer_destination], |r| r.get(0))
+            .optional()?;
         if let Some(payload) = existing {
             let prior: TelemetryRecord = decode_msgpack(&payload)?;
             if prior.timestamp_s > record.timestamp_s {
                 return Ok(prior);
             }
         }
-        self.transaction.execute(
-            "DELETE FROM rch_telemetry_records WHERE lower(peer_destination)=lower(?1)",
-            [&record.peer_destination],
-        )?;
-        self.transaction.execute("INSERT INTO rch_telemetry_records(peer_destination,timestamp_s,payload) VALUES(?1,?2,?3)",params![record.peer_destination,record.timestamp_s,encode_msgpack(record)?])?;
+        self.transaction
+            .prepare_cached(
+                "DELETE FROM rch_telemetry_records WHERE lower(peer_destination)=lower(?1)",
+            )?
+            .execute([&record.peer_destination])?;
+        self.transaction
+            .prepare_cached("INSERT INTO rch_telemetry_records(peer_destination,timestamp_s,payload) VALUES(?1,?2,?3)")?
+            .execute(params![record.peer_destination, record.timestamp_s, encode_msgpack(record)?])?;
         Ok(record.clone())
     }
     pub fn stage_attachment(
@@ -371,32 +373,23 @@ impl RchCommandTransaction<'_> {
             ));
         }
         super::super::durable_inbox::admit_effect_bytes(&self.transaction, bytes.len())?;
-        record.file_id = self.transaction.query_row(
-            super::marker_pictures::NEXT_FILE_ATTACHMENT_ID_SQL,
-            [],
-            |row| super::super::sqlite_read_u64(row, 0),
-        )?;
-        self.transaction.execute(
-            "INSERT INTO rch_file_attachments(file_id,category,payload,topic_id) VALUES(?1,?2,?3,?4)",
-            params![
-                super::super::sqlite_u64(record.file_id)?,
+        record.file_id = self
+            .transaction
+            .prepare_cached(super::marker_pictures::NEXT_FILE_ATTACHMENT_ID_SQL)?
+            .query_row([], |row| super::super::sqlite_read_u64(row, 0))?;
+        record.path = format!("rch-db:{}", record.file_id);
+        let file_id_sql = super::super::sqlite_u64(record.file_id)?;
+        self.transaction
+            .prepare_cached("INSERT INTO rch_file_attachments(file_id,category,payload,topic_id) VALUES(?1,?2,?3,?4)")?
+            .execute(params![
+                file_id_sql,
                 record.category,
                 encode_msgpack(&record)?,
                 normalize_topic_id(record.topic_id.as_deref())
-            ],
-        )?;
-        record.path = format!("rch-db:{}", record.file_id);
-        self.transaction.execute(
-            "UPDATE rch_file_attachments SET payload=?1 WHERE file_id=?2",
-            params![
-                encode_msgpack(&record)?,
-                super::super::sqlite_u64(record.file_id)?
-            ],
-        )?;
-        self.transaction.execute(
-            "INSERT INTO rch_broker_attachment_bytes VALUES(?1,?2)",
-            params![super::super::sqlite_u64(record.file_id)?, bytes],
-        )?;
+            ])?;
+        self.transaction
+            .prepare_cached("INSERT INTO rch_broker_attachment_bytes VALUES(?1,?2)")?
+            .execute(params![file_id_sql, bytes])?;
         Ok(record)
     }
 }

@@ -783,6 +783,7 @@ pub struct TakClearSender {
     pytak_tls_dont_verify: u8,
     tak_proto: u8,
     io_timeout: StdDuration,
+    cached_tls_connector: Arc<std::sync::OnceLock<TlsConnector>>,
 }
 
 impl TakClearSender {
@@ -797,6 +798,7 @@ impl TakClearSender {
             pytak_tls_dont_verify: TakConnectionConfig::default().pytak_tls_dont_verify,
             tak_proto: TakConnectionConfig::default().tak_proto,
             io_timeout: StdDuration::from_secs(5),
+            cached_tls_connector: Arc::new(std::sync::OnceLock::new()),
         })
     }
 
@@ -811,18 +813,24 @@ impl TakClearSender {
             pytak_tls_dont_verify: config.pytak_tls_dont_verify,
             tak_proto: config.tak_proto,
             io_timeout: StdDuration::from_secs(5),
+            cached_tls_connector: Arc::new(std::sync::OnceLock::new()),
         })
     }
 
     fn tls_connector(&self) -> Result<TlsConnector, TakConnectorError> {
-        build_tls_connector(
+        if let Some(connector) = self.cached_tls_connector.get() {
+            return Ok(connector.clone());
+        }
+        let connector = build_tls_connector(
             self.tls_ca.as_deref(),
             self.tls_client_cert.as_deref(),
             self.tls_client_key.as_deref(),
             self.tls_client_password.as_deref(),
             self.tls_insecure,
             self.pytak_tls_dont_verify,
-        )
+        )?;
+        let _already_set = self.cached_tls_connector.set(connector.clone());
+        Ok(connector)
     }
 
     #[must_use]

@@ -160,8 +160,14 @@ impl RchCommandTransaction<'_> {
                 |r| vec![("identity", super::sql_text(&r.identity))],
                 |r| vec![("identity", super::sql_text(&r.identity))],
             )?;
+            let before_announces: std::collections::HashMap<&str, _> = self
+                .before
+                .identity_announces
+                .iter()
+                .map(|r| (r.destination_hash.as_str(), r))
+                .collect();
             for record in &after.identity_announces {
-                if !self.before.identity_announces.contains(record) {
+                if before_announces.get(record.destination_hash.as_str()) != Some(&record) {
                     super::sqlite_announces::write_identity_announce(
                         &self.transaction,
                         record,
@@ -179,17 +185,21 @@ impl RchCommandTransaction<'_> {
                     }],
                 )?;
             }
+            let before_messages: std::collections::HashMap<&str, _> = self
+                .before
+                .messages
+                .iter()
+                .map(|r| (r.message_id.as_str(), r))
+                .collect();
             for record in &after.messages {
-                if !self.before.messages.contains(record) {
+                if before_messages.get(record.message_id.as_str()) != Some(&record) {
                     super::sqlite_message_history::write_message(&self.transaction, record)?;
                 }
             }
+            let after_topics: std::collections::HashSet<&str> =
+                after.topics.iter().map(|r| r.topic_id.as_str()).collect();
             for previous in &self.before.topics {
-                if !after
-                    .topics
-                    .iter()
-                    .any(|record| record.topic_id == previous.topic_id)
-                {
+                if !after_topics.contains(previous.topic_id.as_str()) {
                     detach_topic_attachments(&self.transaction, &previous.topic_id)?;
                 }
             }

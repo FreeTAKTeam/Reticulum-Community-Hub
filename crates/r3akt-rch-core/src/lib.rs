@@ -1410,6 +1410,9 @@ pub struct TeamMemberClientLinkRecord {
 #[derive(Debug)]
 pub struct RchSqliteStore {
     connection: Connection,
+    durable_inbox_enabled: std::cell::Cell<bool>,
+    durable_inbox_checks: std::cell::Cell<u32>,
+    cached_page_size: std::cell::Cell<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -1449,6 +1452,15 @@ enum RchSqliteConnectionProfile {
 }
 
 impl RchSqliteStore {
+    fn wrap(connection: Connection) -> Self {
+        Self {
+            connection,
+            durable_inbox_enabled: std::cell::Cell::new(false),
+            durable_inbox_checks: std::cell::Cell::new(0),
+            cached_page_size: std::cell::Cell::new(0),
+        }
+    }
+
     pub fn open(path: impl AsRef<Path>) -> Result<Self, RchCoreError> {
         let connection = Connection::open(path)?;
         Self::from_connection_with_profile(connection, RchSqliteConnectionProfile::Write)
@@ -1462,7 +1474,7 @@ impl RchSqliteStore {
     pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, RchCoreError> {
         let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         configure_sqlite_connection(&connection, RchSqliteConnectionProfile::ReadOnly)?;
-        Ok(Self { connection })
+        Ok(Self::wrap(connection))
     }
 
     pub fn in_memory() -> Result<Self, RchCoreError> {
@@ -1481,7 +1493,7 @@ impl RchSqliteStore {
         profile: RchSqliteConnectionProfile,
     ) -> Result<Self, RchCoreError> {
         configure_sqlite_connection(&connection, profile)?;
-        let store = Self { connection };
+        let store = Self::wrap(connection);
         if profile != RchSqliteConnectionProfile::ReadOnly {
             store.migrate()?;
             sqlite_commands::initialize(&store.connection)?;
@@ -3008,53 +3020,44 @@ impl RchSqliteStore {
         self.backup_to(format!("{path}.pre-migration-v{version}.bak"))
     }
 
-    fn load_payload_rows<T>(&self, sql: &str) -> Result<Vec<T>, RchCoreError>
-    where
-        T: DeserializeOwned,
-    {
-        let mut statement = self.connection.prepare(sql)?;
-        let rows = statement.query_map([], |row| row.get::<_, Vec<u8>>(0))?;
+    fn load_payload_rows<T: DeserializeOwned>(&self, sql: &str) -> Result<Vec<T>, RchCoreError> {
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let mut rows = statement.query([])?;
         let mut records = Vec::new();
-        for row in rows {
-            records.push(decode_msgpack(&row?)?);
+        while let Some(row) = rows.next()? {
+            let bytes = row.get_ref(0)?.as_bytes().map_err(rusqlite::Error::from)?;
+            records.push(decode_msgpack(bytes)?);
         }
         Ok(records)
     }
 
-    fn load_payload_page<T>(
+    fn load_payload_page<T: DeserializeOwned>(
         &self,
         sql: &str,
         limit: usize,
         offset: usize,
-    ) -> Result<Vec<T>, RchCoreError>
-    where
-        T: DeserializeOwned,
-    {
+    ) -> Result<Vec<T>, RchCoreError> {
         let limit = i64::try_from(limit.clamp(1, 10_000))
             .map_err(|error| RchCoreError::Decode(error.to_string()))?;
         let offset =
             i64::try_from(offset).map_err(|error| RchCoreError::Decode(error.to_string()))?;
-        let mut statement = self.connection.prepare(sql)?;
-        let rows = statement.query_map(params![limit, offset], |row| row.get::<_, Vec<u8>>(0))?;
+        let mut statement = self.connection.prepare_cached(sql)?;
+        let mut rows = statement.query(params![limit, offset])?;
         let mut records = Vec::new();
-        for row in rows {
-            records.push(decode_msgpack(&row?)?);
+        while let Some(row) = rows.next()? {
+            let bytes = row.get_ref(0)?.as_bytes().map_err(rusqlite::Error::from)?;
+            records.push(decode_msgpack(bytes)?);
         }
         Ok(records)
     }
 
     fn load_latest_telemetry_records(&self) -> Result<Vec<TelemetryRecord>, RchCoreError> {
         self.load_payload_rows::<TelemetryRecord>(
-            "SELECT payload
-             FROM rch_telemetry_records AS keep
-             WHERE keep.id = (
-                 SELECT candidate.id
-                 FROM rch_telemetry_records AS candidate
-                 WHERE lower(candidate.peer_destination) = lower(keep.peer_destination)
-                 ORDER BY candidate.timestamp_s DESC, candidate.id DESC
-                 LIMIT 1
-             )
-             ORDER BY lower(keep.peer_destination), keep.timestamp_s",
+            "SELECT payload FROM (
+                 SELECT payload, peer_destination, timestamp_s,
+                        ROW_NUMBER() OVER (PARTITION BY lower(peer_destination) ORDER BY timestamp_s DESC, id DESC) AS rn
+                 FROM rch_telemetry_records
+             ) WHERE rn = 1 ORDER BY lower(peer_destination), timestamp_s",
         )
     }
 }
@@ -3071,7 +3074,9 @@ fn configure_sqlite_connection(
     connection.busy_timeout(Duration::from_millis(busy_timeout_ms))?;
     connection.execute_batch(
         "PRAGMA foreign_keys = ON;
-         PRAGMA temp_store = MEMORY;",
+         PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -32768;
+         PRAGMA mmap_size = 268435456;",
     )?;
     match profile {
         RchSqliteConnectionProfile::ReadOnly => {
@@ -9866,61 +9871,52 @@ impl RchCore {
         let mut tasks: Vec<_> = self
             .checklist_tasks
             .values()
-            .filter(|task| task.checklist_uid == checklist_uid)
-            .cloned()
+            .filter(|t| t.checklist_uid == checklist_uid)
             .collect();
         tasks.sort_by_key(|task| task.number);
+        let mut cells_by_task: HashMap<&str, Vec<&ChecklistCellRecord>> = HashMap::new();
+        for cell in self.checklist_cells.values() {
+            cells_by_task
+                .entry(cell.task_uid.as_str())
+                .or_default()
+                .push(cell);
+        }
         tasks
             .into_iter()
             .map(|task| {
-                json!({
-                    "task_uid": task.task_uid,
-                    "number": task.number,
-                    "user_status": task.user_status,
-                    "task_status": task.task_status,
-                    "is_late": task.is_late,
-                    "custom_status": task.custom_status,
-                    "due_relative_minutes": task.due_relative_minutes,
-                    "due_dtg": task.due_ts_ms.map(millis_to_rfc3339),
-                    "notes": task.notes,
-                    "row_background_color": task.row_background_color,
-                    "line_break_enabled": task.line_break_enabled,
-                    "completed_at": task.completed_ts_ms.map(millis_to_rfc3339),
-                    "completed_by_team_member_rns_identity": task.completed_by_team_member_rns_identity,
-                    "legacy_value": task.legacy_value,
-                    "cells": self.checklist_cell_values(&task.task_uid),
-                })
-            })
-            .collect()
-    }
-
-    fn checklist_cell_values(&self, task_uid: &str) -> Vec<Value> {
-        let mut cells: Vec<_> = self
-            .checklist_cells
-            .values()
-            .filter(|cell| cell.task_uid == task_uid)
-            .cloned()
-            .collect();
-        cells.sort_by(|left, right| left.column_uid.cmp(&right.column_uid));
-        cells
-            .into_iter()
-            .map(|cell| {
-                json!({
-                    "cell_uid": cell.cell_uid,
-                    "task_uid": cell.task_uid,
-                    "column_uid": cell.column_uid,
-                    "value": cell.value,
-                    "updated_at": millis_to_rfc3339(cell.updated_ts_ms),
+                let mut cells = cells_by_task.remove(task.task_uid.as_str()).unwrap_or_default();
+                cells.sort_by(|left, right| left.column_uid.cmp(&right.column_uid));
+                let cell_values: Vec<Value> = cells.into_iter().map(|cell| json!({
+                    "cell_uid": cell.cell_uid, "task_uid": cell.task_uid, "column_uid": cell.column_uid,
+                    "value": cell.value, "updated_at": millis_to_rfc3339(cell.updated_ts_ms),
                     "updated_by_team_member_rns_identity": cell.updated_by_team_member_rns_identity,
+                })).collect();
+                json!({
+                    "task_uid": task.task_uid, "number": task.number, "user_status": task.user_status,
+                    "task_status": task.task_status, "is_late": task.is_late, "custom_status": task.custom_status,
+                    "due_relative_minutes": task.due_relative_minutes, "due_dtg": task.due_ts_ms.map(millis_to_rfc3339),
+                    "notes": task.notes, "row_background_color": task.row_background_color,
+                    "line_break_enabled": task.line_break_enabled, "completed_at": task.completed_ts_ms.map(millis_to_rfc3339),
+                    "completed_by_team_member_rns_identity": task.completed_by_team_member_rns_identity,
+                    "legacy_value": task.legacy_value, "cells": cell_values,
                 })
             })
             .collect()
     }
 
     fn topic_values(&self) -> Vec<Value> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for (_, topic_id) in self.subscribers.keys() {
+            *counts.entry(topic_id.as_str()).or_insert(0) += 1;
+        }
         self.topics()
             .into_iter()
-            .map(|topic| Self::topic_value(&topic, self.subscribers(&topic.topic_id).len()))
+            .map(|topic| {
+                let count = normalize_topic_id(Some(&topic.topic_id))
+                    .and_then(|id| counts.get(id.as_str()).copied())
+                    .unwrap_or(0);
+                Self::topic_value(&topic, count)
+            })
             .collect()
     }
 
