@@ -22,10 +22,6 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration as StdDuration;
 use std::{env, fs};
 
-// glibc's per-thread arenas kept hundreds of MiB of freed memory until it was swapped out (#391).
-#[global_allocator]
-static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
 const DEFAULT_HOST: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 8000;
 const DEFAULT_MANAGED_RETICULUMD_TRANSPORT: &str = "127.0.0.1:0";
