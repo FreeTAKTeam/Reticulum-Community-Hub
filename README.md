@@ -59,11 +59,11 @@ The Rust edition is release candidate software. Use it for testing, integration
 work, and community evaluation. Review the release notes before using it for
 unattended or safety-critical deployments.
 
-The [v3.0.0-rc.3 release candidate](docs/release-notes-v3.0.0-rc.3.md) targets
+The [v3.0.0-rc.4 release candidate](docs/release-notes-v3.0.0-rc.4.md) targets
 server packages for Windows x64, macOS x64 and arm64, Linux AMD64, and Linux
 Raspberry Pi 64, plus Windows x64 and Linux x64 desktop packages. It pairs the
-Fabric (formerly LXMF-rs) 0.19.0 SDK and daemon with immutable source revision
-`637763c4a56a61893fe4765a5cafca523549e8a2`, the v0.19.0 tag. Release notes are also attached to the
+Fabric (formerly LXMF-rs) 0.20.0 SDK and daemon with immutable source revision
+`3d2d5181c81682dbea6ab347c85566b48bcad2f9`, the v0.20.0 tag. Release notes are also attached to the
 [GitHub release](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases);
 older notes are kept under [`docs/`](docs/).
 Install the server and daemon from the same package or pinned revision. The
@@ -89,7 +89,7 @@ The simplest route is to use a package from
 [GitHub Releases](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases).
 On a supported Debian or Ubuntu AMD64 host, download the `.deb` and its
 `.sha256` file, verify the checksum, then install it with
-`sudo apt install ./rch-server_3.0.0.rc.3-1_amd64.deb`. Configure
+`sudo apt install ./rch-server_3.0.0.rc.4-1_amd64.deb`. Configure
 `/etc/rch` before explicitly enabling services; installation does not start
 them. See [the packaging instructions](packaging/README.md#debian-amd64-installation)
 for configuration, upgrade preservation and startup. Server archives and
