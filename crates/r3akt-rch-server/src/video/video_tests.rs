@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, Method, Request, StatusCode};
+use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use http_body_util::BodyExt as _;
@@ -22,6 +23,7 @@ const KEY: &str = "test-api-key";
 const PHONE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const OFFLINE_PHONE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 const PAUSED_PHONE: &str = "cccccccccccccccccccccccccccccccc";
+const OFFER: &str = "v=0 offer\r\n";
 const OTHER_APP: &str = "dddddddddddddddddddddddddddddddd";
 const OTHER_TEAM_PHONE: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 
@@ -31,6 +33,7 @@ struct Media {
     live: BTreeSet<String>,
     authorization: Option<String>,
     broken: bool,
+    sessions: BTreeSet<String>,
 }
 
 type Shared = Arc<Mutex<Media>>;
@@ -100,6 +103,47 @@ async fn drop_path(State(media): State<Shared>, Path(name): Path<String>) -> Sta
     }
 }
 
+/// The WebRTC side: one session for each offer to a live path.
+async fn whep(
+    State(media): State<Shared>,
+    Path(name): Path<String>,
+    headers: HeaderMap,
+    offer: String,
+) -> Response {
+    let refuse = |status: StatusCode, error: &str| {
+        (status, Json(json!({"status": "error", "error": error}))).into_response()
+    };
+    let mut media = media.lock().expect("media");
+    media.authorization = headers
+        .get("Authorization")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    if media.broken {
+        return refuse(StatusCode::INTERNAL_SERVER_ERROR, "broken");
+    }
+    if !media.live.contains(&name) {
+        return refuse(StatusCode::NOT_FOUND, "no stream is available");
+    }
+    if offer != OFFER {
+        return refuse(StatusCode::BAD_REQUEST, "codecs not supported by client");
+    }
+    let session = uuid::Uuid::new_v4().to_string();
+    let location = format!("/{name}/whep/{session}");
+    media.sessions.insert(session);
+    (StatusCode::CREATED, [("Location", location)], "v=0 answer").into_response()
+}
+
+async fn end_whep(
+    State(media): State<Shared>,
+    Path((_, session)): Path<(String, String)>,
+) -> StatusCode {
+    if media.lock().expect("media").sessions.remove(&session) {
+        StatusCode::OK
+    } else {
+        StatusCode::NOT_FOUND
+    }
+}
+
 struct Setup {
     state: AppState,
     media: Shared,
@@ -114,6 +158,8 @@ impl Setup {
             .route("/v3/paths/list", get(active))
             .route("/v3/config/paths/add/{name}", post(add))
             .route("/v3/config/paths/delete/{name}", delete(drop_path))
+            .route("/{name}/whep", post(whep))
+            .route("/{name}/whep/{session}", delete(end_whep))
             .with_state(Arc::clone(&media));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
@@ -129,7 +175,7 @@ impl Setup {
             .with_api_key(KEY);
         state.video = VideoService::from_settings(|name| {
             Ok(Some(match name {
-                "api_url" => api.clone(),
+                "api_url" | "webrtc_url" => api.clone(),
                 _ => "rtmp://video.example.org:1935".to_owned(),
             }))
         })
@@ -547,6 +593,59 @@ async fn removing_a_live_stream_tells_the_team() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_live_stream_can_be_watched_through_the_hub() {
+    let setup = Setup::new().await;
+    let (_, stream) = setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+    let id = stream["streamId"].as_str().expect("id");
+    let path = stream["publish"]["path"].as_str().expect("path").to_owned();
+    let uri = format!("/Video/Streams/{id}/Playback");
+    let play = |offer: &str| setup.call(Method::POST, &uri, Some(json!({"offer": offer})));
+
+    let (status, _) = play(OFFER).await;
+    assert_eq!(status, StatusCode::CONFLICT, "nobody is sending yet");
+    setup.media.lock().expect("media").live.insert(path);
+    let (status, body) = play("v=0 other codec").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.to_string().contains("codecs not supported by client"));
+
+    // The wall plays the same stream more than once, each with its own session.
+    let (status, first) = play(OFFER).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(first["answer"], "v=0 answer");
+    let (_, second) = play(OFFER).await;
+    assert_ne!(first["session"], second["session"]);
+    let hub = setup.state.video().expect("video").hub_key.clone();
+    assert!(!first.to_string().contains(&hub));
+    let expected = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        format!("rch:{hub}"),
+    );
+    let sent = setup.media.lock().expect("media").authorization.clone();
+    assert_eq!(sent, Some(format!("Basic {expected}")));
+
+    let session = first["session"].as_str().expect("session");
+    for _ in 0..2 {
+        let end = format!("{uri}/{session}");
+        let (status, _) = setup.call(Method::DELETE, &end, None).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    assert_eq!(setup.media.lock().expect("media").sessions.len(), 1);
+
+    setup.media.lock().expect("media").broken = true;
+    let (status, _) = play(OFFER).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let body = Some(json!({"offer": OFFER}));
+    let (status, _) = call(&setup.state, Method::POST, &uri, body, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let unknown = "/Video/Streams/0000000000000000/Playback";
+    let body = Some(json!({"offer": OFFER}));
+    let (status, _) = setup.call(Method::POST, unknown, body).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn each_key_opens_only_its_own_door() {
     let setup = Setup::new().await;
     let (_, first) = setup
@@ -644,10 +743,26 @@ async fn video_is_off_until_a_server_is_configured() {
 fn settings_are_checked_at_startup() {
     let build = |api: Option<&str>, publish: Option<&str>| {
         VideoService::from_settings(|name| {
-            Ok(if name == "api_url" { api } else { publish }.map(str::to_owned))
+            Ok(match name {
+                "api_url" => api,
+                "publish_url" => publish,
+                _ => None,
+            }
+            .map(str::to_owned))
         })
     };
     assert!(build(None, None).expect("off").is_none());
+    let playback = |address: &str| {
+        VideoService::from_settings(|name| {
+            Ok(match name {
+                "api_url" => Some("http://127.0.0.1:9997".to_owned()),
+                "webrtc_url" => Some(address.to_owned()),
+                _ => None,
+            })
+        })
+    };
+    assert!(playback("http://127.0.0.1:8889").is_ok());
+    assert!(playback("http://192.0.2.1:8889").is_err());
     assert!(build(None, Some("rtmp://host")).is_err());
     assert!(
         build(Some("http://127.0.0.1:9997"), None)

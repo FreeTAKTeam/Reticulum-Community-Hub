@@ -46,7 +46,9 @@ struct NewStream {
 
 async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let Some(video) = &state.video else {
-        return Ok(Json(json!({"enabled": false, "server": null, "items": []})));
+        return Ok(Json(
+            json!({"enabled": false, "playback": false, "server": null, "items": []}),
+        ));
     };
     let server = video
         .status
@@ -61,7 +63,7 @@ async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     .await?;
     let items: Vec<Value> = streams.iter().map(stream_json).collect();
     Ok(Json(
-        json!({"enabled": true, "server": server, "items": items}),
+        json!({"enabled": true, "playback": video.player.is_some(), "server": server, "items": items}),
     ))
 }
 
@@ -196,7 +198,7 @@ pub(crate) fn openapi_streams() -> Value {
     json!({
         "get": {
             "summary": "Registered video streams, whether each is live, and the state of the video server.",
-            "responses": {"200": {"description": "Streams without their publish keys. enabled is false when no video server is configured."}}
+            "responses": {"200": {"description": "Streams without their publish keys. enabled is false when no video server is configured, and playback is false when it can't be watched through this hub."}}
         },
         "post": {
             "summary": "Register a video stream and get the address and key to publish it with.",

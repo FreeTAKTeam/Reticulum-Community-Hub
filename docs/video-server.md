@@ -2,7 +2,7 @@
 
 RCH can control a [MediaMTX](https://mediamtx.org) server: MediaMTX carries the video over IP, and RCH decides which streams exist, who may send one and which are live. Video is off until you configure a server, and nothing else in RCH depends on it.
 
-This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH tells the team over LXMF when a stream starts or ends. It does not play streams yet.
+This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH tells the team over LXMF when a stream starts or ends. Its API lets a web page watch a stream; the page itself comes next.
 
 The parts that other apps can use, such as the MediaMTX client and the [announcement format](https://github.com/FreeTAKTeam/R3AKT/blob/main/docs/architecture/r3v-video.md), are in the `r3akt-video` crate in the [R3AKT repo](https://github.com/FreeTAKTeam/R3AKT). The root `Cargo.toml` pins its commit.
 
@@ -41,26 +41,37 @@ RCH, in the environment or in the `[video]` section of `config.ini`:
 | Environment | `[video]` | Value |
 |---|---|---|
 | `RCH_VIDEO_API_URL` | `api_url` | `http://127.0.0.1:9997` |
+| `RCH_VIDEO_WEBRTC_URL` | `webrtc_url` | `http://127.0.0.1:8889`. Without it, nobody can watch through RCH |
 | `RCH_VIDEO_PUBLISH_URL` | `publish_url` | Optional: the address that publishers reach, such as `rtmp://video.example.org:1935` |
 
 ## MediaMTX on another machine
 
-The two settings change, and both directions need HTTPS:
+Three settings change, and both directions need HTTPS:
 
-- `RCH_VIDEO_API_URL` is an `https` address. RCH refuses plain `http` to another machine.
+- `RCH_VIDEO_API_URL` and `RCH_VIDEO_WEBRTC_URL` are `https` addresses. RCH refuses plain `http` to another machine.
 - `authHTTPAddress` is the `https` address of RCH followed by `/internal/video/access`.
 
 Let only the hub reach the control API, with a firewall rule or a reverse proxy. Do this even though RCH checks API calls: whether MediaMTX asks for them depends on its version and configuration, and an open control API can change everything on that server.
 
 ## Streams
 
-All three calls need the usual RCH credential.
+All calls need the usual RCH credential.
 
 - `POST /Video/Streams` with `{"name": "Drone 1", "teamUid": "…", "objectId": "…"}` registers a stream. The name has 1 to 24 bytes, and `objectId`, the map object it belongs to, is optional. The answer holds the publish path, user, key and, with `publish_url` set, the complete RTMP address for the drone app. **The key is shown only in this answer.** If it is lost, remove the stream and register it again.
 - `GET /Video/Streams` lists the streams, whether each is live, and whether RCH can use the server.
 - `DELETE /Video/Streams/{stream_id}` removes a stream. RCH refuses its key from then on and removes the path.
 
 A hub holds at most 32 streams. Starts, ends and server problems are in the event log.
+
+## Watching
+
+`POST /Video/Streams/{stream_id}/Playback` with `{"offer": "…"}` takes a WebRTC offer that holds all of its ICE candidates. The answer is `{"session": "…", "answer": "…"}`. `DELETE /Video/Streams/{stream_id}/Playback/{session}` ends it, and so does closing the connection.
+
+RCH only passes on the offer and the answer. The video goes straight from MediaMTX to the viewer, encrypted, and never through RCH. So the viewer's network must reach MediaMTX:
+
+- **Port:** 8189 over UDP by default (`webrtcLocalUDPAddress`). On a network that blocks UDP, set `webrtcLocalTCPAddress: :8189` as well.
+- **Address:** MediaMTX offers the addresses of its own network interfaces. Behind NAT or in a container, add the address that viewers reach to `webrtcAdditionalHosts`.
+- **Codec:** H.264 without B-frames plays in every current browser. MediaMTX can't send B-frames over WebRTC, and few browsers play H.265.
 
 ## What the team receives
 
