@@ -20,6 +20,7 @@ mod mecp;
 pub mod teams;
 #[cfg(test)]
 mod tests;
+mod video;
 pub use codec::{
     ack_to_result, command_from_protocol, decode_commands, decode_events, decode_results,
     encode_events, encode_results,
@@ -32,6 +33,10 @@ pub use mecp::{
     DecodedMecpCode, DecodedMecpMessage, MecpCoordinates, MecpDecodedExtras, decode_mecp_message,
     is_mecp_category_code, mecp_category_label, mecp_event_label, mecp_severity_label,
     mecp_severity_status,
+};
+pub use video::{
+    VIDEO_END_MAX_BYTES, VIDEO_NAME_MAX_BYTES, VIDEO_START_MAX_BYTES, VideoAnnouncement, VideoEnd,
+    VideoStart, decode_video_announcement, encode_video_announcement,
 };
 
 #[derive(Debug, Error)]
