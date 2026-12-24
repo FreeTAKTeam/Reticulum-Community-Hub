@@ -358,9 +358,9 @@ mod registration;
 use application::apply;
 use application::apply_with_store;
 #[cfg(test)]
-use outbound::dispatch;
+pub(super) use outbound::dispatch;
 use outbound::dispatch_with_store;
-pub(super) use outbound::queue_northbound;
+pub(super) use outbound::{queue_northbound, queue_with_change};
 #[cfg(test)]
 pub(crate) use registration::NOT_REGISTERED_REPLY;
 

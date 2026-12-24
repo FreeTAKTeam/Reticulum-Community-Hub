@@ -2,7 +2,7 @@
 
 RCH can control a [MediaMTX](https://mediamtx.org) server: MediaMTX carries the video over IP, and RCH decides which streams exist, who may send one and which are live. Video is off until you configure a server, and nothing else in RCH depends on it.
 
-This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH does not announce streams to the team or play them yet.
+This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH tells the team over LXMF when a stream starts or ends. It does not play streams yet.
 
 The parts that other apps can use, such as the MediaMTX client and the [announcement format](https://github.com/FreeTAKTeam/R3AKT/blob/main/docs/architecture/r3v-video.md), are in the `r3akt-video` crate in the [R3AKT repo](https://github.com/FreeTAKTeam/R3AKT). The root `Cargo.toml` pins its commit.
 
@@ -61,6 +61,14 @@ All three calls need the usual RCH credential.
 - `DELETE /Video/Streams/{stream_id}` removes a stream. RCH refuses its key from then on and removes the path.
 
 A hub holds at most 32 streams. Starts, ends and server problems are in the event log.
+
+## What the team receives
+
+When a stream starts, RCH sends one LXMF message to each REM phone in the stream's team, also to phones that are offline. When it ends, or you remove it while it is live, RCH sends one more. The message says which stream it is, since when it runs and its name, never an address or a key. Nothing else is sent: no repeats and no reminders.
+
+- Phones that paused the hub's messages or take text only are left out, as for map markers. Other LXMF apps get nothing, because they can't show it.
+- RCH saves the new state and its messages together, so a crash neither loses an announcement nor sends it twice.
+- An announcement that still waits in the hub is dropped when a newer one replaces it. RCH can't call back a message that Reticulum already has. A phone sorts that out itself: it ignores older revisions, and a start is valid for 30 minutes.
 
 RTMP sends the key and the video unencrypted. Over a network that you do not trust, use RTMPS or a VPN between the publisher and MediaMTX.
 

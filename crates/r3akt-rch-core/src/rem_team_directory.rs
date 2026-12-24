@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -21,21 +21,33 @@ impl RchCore {
         {
             return Vec::new();
         }
-        let team_uids = HashSet::from([team_uid.to_string()]);
         let requester_identity = self.canonical_identity_for_rem_source(source);
-        let requester_destination = normalize_hash(Some(source));
-        let cutoff_ms = utc_now_ms().saturating_sub(RECENT_ANNOUNCE_WINDOW_MS);
-        let rem_modes = self
-            .identity_rem_modes
-            .iter()
-            .map(|(identity, record)| (identity.clone(), record.mode.trim().to_ascii_lowercase()))
-            .collect::<HashMap<_, _>>();
-        self.durable_team_directory_members(
-            &team_uids,
+        self.team_destinations_except(
+            team_uid,
             requester_identity.as_deref(),
-            requester_destination.as_deref(),
-            &rem_modes,
-            cutoff_ms,
+            normalize_hash(Some(source)).as_deref(),
+        )
+    }
+
+    /// Every validated REM destination in one canonical TEAM, for what the hub itself sends.
+    #[must_use]
+    pub fn rem_team_destinations(&self, team_uid: &str) -> BTreeSet<String> {
+        BTreeSet::from_iter(self.team_destinations_except(team_uid, None, None))
+    }
+
+    fn team_destinations_except(
+        &self,
+        team_uid: &str,
+        identity: Option<&str>,
+        destination: Option<&str>,
+    ) -> Vec<String> {
+        // The modes and the age only fill in fields that are not read here.
+        self.durable_team_directory_members(
+            &HashSet::from([team_uid.to_string()]),
+            identity,
+            destination,
+            &HashMap::new(),
+            0,
         )
         .into_iter()
         .filter_map(|member| member["destination_hash"].as_str().map(ToString::to_string))

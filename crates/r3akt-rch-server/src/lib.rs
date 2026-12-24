@@ -10142,6 +10142,7 @@ fn is_rem_command_channel(channel: &str) -> bool {
             | "rem_marker_command"
             | "rem_marker_link_command"
             | "rem_zone_command"
+            | "rem_video_event"
     )
 }
 
