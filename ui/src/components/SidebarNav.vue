@@ -1,7 +1,13 @@
 <template>
+  <!-- An open menu on a small screen lies over the page, so its place in the row stays taken. -->
+  <div v-if="isOverlayOpen" class="w-20 shrink-0"></div>
+  <div v-if="isOverlayOpen" class="nav-backdrop" @click="close"></div>
   <aside
-    class="cui-nav flex flex-col border-r border-rth-border bg-rth-panel text-rth-text transition-all duration-300 ease-out"
-    :class="isCollapsed ? 'w-20 p-3' : 'w-64 p-4'"
+    ref="menu"
+    class="cui-nav flex shrink-0 flex-col border-r border-rth-border bg-rth-panel text-rth-text transition-all duration-300 ease-out"
+    :class="[isCollapsed ? 'w-20 p-3' : 'w-64 p-4', { 'nav-overlay': isOverlayOpen }]"
+    @keydown.esc="closeWithKey"
+    @focusout="closeWhenLeft"
   >
     <div class="flex text-sm text-rth-text" :class="isCollapsed ? 'mb-4 flex-col items-center gap-3' : 'mb-6 items-center gap-3'">
       <div class="flex items-center gap-3" :class="isCollapsed ? 'justify-center' : 'flex-1'">
@@ -14,8 +20,11 @@
       </div>
       <div class="flex items-center gap-2" :class="isCollapsed ? 'flex-col' : ''">
         <button
+          ref="toggle"
           type="button"
           class="cui-btn cui-btn--ghost cui-btn--icon-only"
+          :aria-expanded="!isCollapsed"
+          aria-controls="main-navigation"
           :aria-label="isCollapsed ? 'Expand navigation' : 'Collapse navigation'"
           :title="isCollapsed ? 'Expand navigation' : 'Collapse navigation'"
           @click="navStore.toggleCollapsed"
@@ -35,6 +44,7 @@
           </svg>
         </button>
         <button
+          v-if="!isSmallScreen"
           type="button"
           class="cui-btn cui-btn--ghost cui-btn--icon-only"
           :class="isPinned ? 'text-rth-text' : 'text-rth-muted'"
@@ -60,7 +70,7 @@
         </button>
       </div>
     </div>
-    <nav class="flex flex-1 flex-col gap-2 text-xs">
+    <nav id="main-navigation" aria-label="Main" class="flex flex-1 flex-col gap-2 text-xs">
       <RouterLink
         v-for="item in navItems"
         :key="item.to"
@@ -86,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { storeToRefs } from "pinia";
 import { useRoute } from "vue-router";
 import { RouterLink } from "vue-router";
@@ -96,7 +106,23 @@ import { useNavStore } from "../stores/nav";
 const route = useRoute();
 const connectionStore = useConnectionStore();
 const navStore = useNavStore();
-const { isCollapsed, isPinned } = storeToRefs(navStore);
+const { isCollapsed, isPinned, isSmallScreen, isOverlayOpen } = storeToRefs(navStore);
+
+const menu = ref<HTMLElement | null>(null);
+const toggle = ref<HTMLButtonElement | null>(null);
+const close = () => {
+  if (isOverlayOpen.value) { navStore.setCollapsed(true); }
+};
+const closeWithKey = () => {
+  if (isOverlayOpen.value) {
+    close();
+    toggle.value?.focus();
+  }
+};
+/** Tab out of the menu, and the page behind it is no longer covered. */
+const closeWhenLeft = ({ relatedTarget }: FocusEvent) => {
+  if (relatedTarget && !menu.value?.contains(relatedTarget as Node)) { close(); }
+};
 
 const navItems = [
   { label: "Home", to: "/", icon: "home" },
@@ -171,3 +197,20 @@ const isTitlePaused = computed(() => {
 
 const logoUrl = `${import.meta.env.BASE_URL}RCH_vector.svg`;
 </script>
+
+<style scoped>
+/* Above the page, and below its drawers and messages, which come later in the document. */
+.nav-overlay {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: var(--cui-z-modal);
+  overflow-y: auto;
+}
+
+.nav-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--cui-z-modal);
+  background: rgb(var(--CosmicUI-Background-rgb) / 72%);
+}
+</style>
