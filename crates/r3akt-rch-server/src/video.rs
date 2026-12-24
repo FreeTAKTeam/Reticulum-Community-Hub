@@ -2,6 +2,7 @@
 //! The shared `r3akt-video` crate controls `MediaMTX` and owns the rules; this
 //! module adds what is RCH's own. See `docs/video-server.md`.
 mod announce;
+mod playback;
 mod routes;
 #[cfg(test)]
 mod video_tests;
@@ -9,17 +10,20 @@ mod worker;
 
 use std::sync::{Arc, RwLock};
 
-use r3akt_video::mediamtx::{AddressError, MediaMtxClient, publish_address};
+use r3akt_video::mediamtx::{AddressError, MediaMtxClient, MediaMtxPlayer, publish_address};
 use rand_core::{OsRng, RngCore as _};
 use serde::Serialize;
 
 use super::{ApiError, AppState, config_section_value};
 pub(super) use announce::still_current;
+pub(super) use playback::{openapi_play, openapi_stop, playback_routes};
 pub(super) use routes::{media_routes, openapi_stream, openapi_streams, operator_routes};
 pub use worker::spawn_video_worker;
 
 pub(super) struct VideoService {
     client: MediaMtxClient,
+    /// None when no WebRTC address is configured: then nothing can be watched.
+    player: Option<Arc<MediaMtxPlayer>>,
     publish_address: Option<String>,
     /// Opens the media server for RCH itself. It lives as long as the process,
     /// because `MediaMTX` asks RCH to check it each time.
@@ -42,18 +46,23 @@ impl VideoService {
         mut read: impl FnMut(&str) -> Result<Option<String>, ApiError>,
     ) -> Result<Option<Self>, ApiError> {
         let publish = read("publish_url")?;
+        let webrtc = read("webrtc_url")?;
         let Some(api) = read("api_url")? else {
-            return match publish {
-                Some(_) => Err(ApiError::Unprocessable(
-                    "video publish_url needs video api_url".into(),
-                )),
-                None => Ok(None),
-            };
+            if publish.is_some() || webrtc.is_some() {
+                return Err(ApiError::Unprocessable(
+                    "video publish_url and webrtc_url need video api_url".into(),
+                ));
+            }
+            return Ok(None);
         };
         let refused = |error: AddressError| ApiError::Unprocessable(error.to_string());
         let hub_key = new_key();
         Ok(Some(Self {
             client: MediaMtxClient::new(&api, &hub_key).map_err(refused)?,
+            player: webrtc
+                .map(|address| MediaMtxPlayer::new(&address, &hub_key).map(Arc::new))
+                .transpose()
+                .map_err(refused)?,
             publish_address: publish
                 .map(|address| publish_address(&address).map_err(refused))
                 .transpose()?,

@@ -2039,6 +2039,7 @@ pub fn create_app_with_state_and_ui_dist_path(state: AppState, ui_dist_path: Pat
 fn create_app_router(state: AppState) -> Router {
     let protected_routes = Router::new()
         .merge(video::operator_routes())
+        .merge(video::playback_routes())
         .route("/Status", get(status_snapshot))
         .route("/Status/Cpu", get(host_metrics::cpu_status))
         .route("/diagnostics/runtime", get(runtime_diagnostics))
@@ -6538,6 +6539,8 @@ fn openapi_document() -> Value {
             "/Sensors": sensor_api::openapi(),
             "/Video/Streams": video::openapi_streams(),
             "/Video/Streams/{stream_id}": video::openapi_stream(),
+            "/Video/Streams/{stream_id}/Playback": video::openapi_play(),
+            "/Video/Streams/{stream_id}/Playback/{session}": video::openapi_stop(),
             "/Message": {
                 "post": openapi_json_request_response_operation(
                     Vec::new(),
