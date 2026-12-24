@@ -15,6 +15,7 @@ r3akt-map-core = { workspace = true, features = ["sqlite"] }
 r3akt-profile-rch.workspace = true
 r3akt-protocol.workspace = true
 r3akt-shared-mesh-delivery.workspace = true
+r3akt-video.workspace = true
 rmp-serde.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

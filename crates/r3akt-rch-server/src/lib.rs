@@ -89,7 +89,9 @@ pub use runtime_periodic_workers::{
 };
 mod telemetry_stream;
 mod topic_diagnostics;
+mod video;
 use telemetry_stream::notify_markers_changed;
+pub use video::spawn_video_worker;
 
 use topic_diagnostics::{apply_config_text, topic_subscription_diagnostics};
 use websocket_json::parse_ws_json;
@@ -258,6 +260,7 @@ pub struct AppState {
     setup_lock: Arc<Mutex<()>>,
     auth_throttle: Arc<Mutex<AuthThrottleState>>,
     system_status_fanout_mode: SystemStatusFanoutMode,
+    video: Option<Arc<video::VideoService>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -541,6 +544,7 @@ impl Default for AppState {
             setup_lock: Arc::default(),
             auth_throttle: Arc::default(),
             system_status_fanout_mode: SystemStatusFanoutMode::EventOnly,
+            video: None,
         }
     }
 }
@@ -2034,6 +2038,7 @@ pub fn create_app_with_state_and_ui_dist_path(state: AppState, ui_dist_path: Pat
 
 fn create_app_router(state: AppState) -> Router {
     let protected_routes = Router::new()
+        .merge(video::operator_routes())
         .route("/Status", get(status_snapshot))
         .route("/Status/Cpu", get(host_metrics::cpu_status))
         .route("/diagnostics/runtime", get(runtime_diagnostics))
@@ -2456,6 +2461,7 @@ fn create_app_router(state: AppState) -> Router {
         ));
 
     let public_routes = Router::new()
+        .merge(video::media_routes())
         .route("/openapi.json", get(openapi_json))
         .route("/openapi.yaml", get(openapi_yaml))
         .route("/Help", get(help_text))
@@ -6530,6 +6536,8 @@ fn openapi_document() -> Value {
                 )
             },
             "/Sensors": sensor_api::openapi(),
+            "/Video/Streams": video::openapi_streams(),
+            "/Video/Streams/{stream_id}": video::openapi_stream(),
             "/Message": {
                 "post": openapi_json_request_response_operation(
                     Vec::new(),

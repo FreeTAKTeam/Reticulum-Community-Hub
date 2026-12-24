@@ -1,0 +1,70 @@
+# Live video with MediaMTX
+
+RCH can control a [MediaMTX](https://mediamtx.org) server: MediaMTX carries the video over IP, and RCH decides which streams exist, who may send one and which are live. Video is off until you configure a server, and nothing else in RCH depends on it.
+
+This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH does not announce streams to the team or play them yet.
+
+The parts that other apps can use, such as the MediaMTX client and the [announcement format](https://github.com/FreeTAKTeam/R3AKT/blob/main/docs/architecture/r3v-video.md), are in the `r3akt-video` crate in the [R3AKT repo](https://github.com/FreeTAKTeam/R3AKT). The root `Cargo.toml` pins its commit.
+
+## How the two work together
+
+- RCH creates and removes the MediaMTX paths through the control API. It owns only the paths named `r3v-…` and leaves all others alone.
+- MediaMTX asks RCH about every publish, read and API call. RCH answers from its keys, never from the caller's address, so the answer is the same wherever MediaMTX runs.
+- RCH looks at MediaMTX every 3 seconds. A stream has started when its path can be read, and has ended after 10 seconds without it. If MediaMTX does not answer, RCH changes nothing.
+- RCH's own list is the only one that counts. After a restart of either program, RCH adds the missing paths again.
+
+RCH uses the MediaMTX v3 API and its field names from v1.23.0.
+
+## MediaMTX on the hub's machine
+
+`mediamtx.yml`:
+
+```yaml
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8000/internal/video/access
+
+api: yes
+apiAddress: 127.0.0.1:9997
+
+# Publishers use RTMP on port 1935. Viewers will use WebRTC.
+rtmp: yes
+webrtc: yes
+srt: no
+hls: no
+rtsp: no
+
+paths: {}
+```
+
+RCH, in the environment or in the `[video]` section of `config.ini`:
+
+| Environment | `[video]` | Value |
+|---|---|---|
+| `RCH_VIDEO_API_URL` | `api_url` | `http://127.0.0.1:9997` |
+| `RCH_VIDEO_PUBLISH_URL` | `publish_url` | Optional: the address that publishers reach, such as `rtmp://video.example.org:1935` |
+
+## MediaMTX on another machine
+
+The two settings change, and both directions need HTTPS:
+
+- `RCH_VIDEO_API_URL` is an `https` address. RCH refuses plain `http` to another machine.
+- `authHTTPAddress` is the `https` address of RCH followed by `/internal/video/access`.
+
+Let only the hub reach the control API, with a firewall rule or a reverse proxy. Do this even though RCH checks API calls: whether MediaMTX asks for them depends on its version and configuration, and an open control API can change everything on that server.
+
+## Streams
+
+All three calls need the usual RCH credential.
+
+- `POST /Video/Streams` with `{"name": "Drone 1", "teamUid": "…", "objectId": "…"}` registers a stream. The name has 1 to 24 bytes, and `objectId`, the map object it belongs to, is optional. The answer holds the publish path, user, key and, with `publish_url` set, the complete RTMP address for the drone app. **The key is shown only in this answer.** If it is lost, remove the stream and register it again.
+- `GET /Video/Streams` lists the streams, whether each is live, and whether RCH can use the server.
+- `DELETE /Video/Streams/{stream_id}` removes a stream. RCH refuses its key from then on and removes the path.
+
+A hub holds at most 32 streams. Starts, ends and server problems are in the event log.
+
+RTMP sends the key and the video unencrypted. Over a network that you do not trust, use RTMPS or a VPN between the publisher and MediaMTX.
+
+## Not covered
+
+- RCH never sets `record`, so the MediaMTX default applies: no recording.
+- RCH does not install, start or update MediaMTX.

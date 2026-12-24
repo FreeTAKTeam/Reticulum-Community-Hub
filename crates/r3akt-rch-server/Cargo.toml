@@ -23,6 +23,7 @@ r3akt-profile-rch.workspace = true
 r3akt-rch-bridge.workspace = true
 r3akt-rch-core.workspace = true
 r3akt-transport-rns.workspace = true
+r3akt-video = { workspace = true, features = ["mediamtx"] }
 rand_core.workspace = true
 rmp-serde.workspace = true
 rns-core.workspace = true
