@@ -15,8 +15,11 @@ use tower::ServiceExt as _;
 
 use r3akt_video::{VideoAnnouncement, decode_video_announcement};
 
+use super::settings::VideoSettings;
 use super::worker::run_pass;
 use super::*;
+
+mod control;
 
 const TEAM: &str = r3akt_profile_rch::teams::CANONICAL_TEAMS[0].0;
 const KEY: &str = "test-api-key";
@@ -31,6 +34,10 @@ const OTHER_TEAM_PHONE: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 struct Media {
     configured: BTreeMap<String, Value>,
     live: BTreeSet<String>,
+    /// More about each live path than its name.
+    facts: Value,
+    /// The answer of the server's own settings.
+    config: Value,
     authorization: Option<String>,
     broken: bool,
     sessions: BTreeSet<String>,
@@ -77,7 +84,14 @@ async fn active(
     let items: Vec<Value> = media
         .configured
         .keys()
-        .map(|name| json!({"name": name, "available": media.live.contains(name), "tracks": []}))
+        .map(|name| {
+            let live = media.live.contains(name);
+            let mut item = json!({"name": name, "available": live, "tracks": []});
+            if let (true, Some(facts)) = (live, media.facts.as_object()) {
+                item.as_object_mut().expect("item").extend(facts.clone());
+            }
+            item
+        })
         .collect();
     page(&items, &query)
 }
@@ -101,6 +115,10 @@ async fn drop_path(State(media): State<Shared>, Path(name): Path<String>) -> Sta
         Some(_) => StatusCode::OK,
         None => StatusCode::NOT_FOUND,
     }
+}
+
+async fn server_config(State(media): State<Shared>) -> Json<Value> {
+    Json(media.lock().expect("media").config.clone())
 }
 
 /// The WebRTC side: one session for each offer to a live path.
@@ -150,37 +168,48 @@ struct Setup {
     directory: std::path::PathBuf,
 }
 
+/// Starts a stand-in, which serves its API and WebRTC at the same address.
+async fn media_server() -> (String, Shared) {
+    let media = Shared::default();
+    let app = Router::new()
+        .route(
+            "/v3/info",
+            get(async || Json(json!({"version": "v1.23.0"}))),
+        )
+        .route("/v3/config/global/get", get(server_config))
+        .route("/v3/config/paths/list", get(configured))
+        .route("/v3/paths/list", get(active))
+        .route("/v3/config/paths/add/{name}", post(add))
+        .route("/v3/config/paths/delete/{name}", delete(drop_path))
+        .route("/{name}/whep", post(whep))
+        .route("/{name}/whep/{session}", delete(end_whep))
+        .with_state(Arc::clone(&media));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = format!("http://{}", listener.local_addr().expect("address"));
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+    (address, media)
+}
+
 impl Setup {
     async fn new() -> Self {
-        let media = Shared::default();
-        let app = Router::new()
-            .route("/v3/config/paths/list", get(configured))
-            .route("/v3/paths/list", get(active))
-            .route("/v3/config/paths/add/{name}", post(add))
-            .route("/v3/config/paths/delete/{name}", delete(drop_path))
-            .route("/{name}/whep", post(whep))
-            .route("/{name}/whep/{session}", delete(end_whep))
-            .with_state(Arc::clone(&media));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-            .await
-            .expect("listener");
-        let api = format!("http://{}", listener.local_addr().expect("address"));
-        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+        let (api, media) = media_server().await;
 
         let directory = std::env::temp_dir().join(format!("rch-video-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).expect("directory");
         save_people(&directory.join("rch.sqlite3"));
-        let mut state = AppState::from_sqlite_path(directory.join("rch.sqlite3"))
+        let state = AppState::from_sqlite_path(directory.join("rch.sqlite3"))
             .expect("state")
-            .with_api_key(KEY);
-        state.video = VideoService::from_settings(|name| {
-            Ok(Some(match name {
-                "api_url" | "webrtc_url" => api.clone(),
-                _ => "rtmp://video.example.org:1935".to_owned(),
-            }))
-        })
-        .expect("settings")
-        .map(Arc::new);
+            .with_api_key(KEY)
+            .with_config_path(directory.join("config.ini"));
+        let settings = VideoSettings {
+            api_url: Some(api.clone()),
+            webrtc_url: Some(api),
+            publish_url: Some("rtmp://video.example.org:1935".into()),
+        };
+        let service = VideoService::new(&settings, &state.video.hub_key).expect("settings");
+        state.video.replace(service);
         Self {
             state,
             media,
@@ -191,8 +220,7 @@ impl Setup {
     async fn pass(&self) {
         let state = self.state.clone();
         tokio::task::spawn_blocking(move || {
-            let video = Arc::clone(state.video().expect("video"));
-            run_pass(&state, &video);
+            run_pass(&state, &state.video().expect("video"));
         })
         .await
         .expect("pass");
@@ -653,7 +681,7 @@ async fn a_live_stream_can_be_watched_through_the_hub() {
     assert_eq!(first["answer"], "v=0 answer");
     let (_, second) = play(OFFER).await;
     assert_ne!(first["session"], second["session"]);
-    let hub = setup.state.video().expect("video").hub_key.clone();
+    let hub = setup.state.video.hub_key.clone();
     assert!(!first.to_string().contains(&hub));
     let expected = base64::Engine::encode(
         &base64::engine::general_purpose::STANDARD,
@@ -694,7 +722,7 @@ async fn each_key_opens_only_its_own_door() {
     let path = first["publish"]["path"].as_str().expect("path");
     let key = first["publish"]["key"].as_str().expect("key");
     let other = second["publish"]["key"].as_str().expect("key");
-    let hub = setup.state.video().expect("video").hub_key.clone();
+    let hub = setup.state.video.hub_key.clone();
 
     let allowed = StatusCode::NO_CONTENT;
     let denied = StatusCode::FORBIDDEN;
@@ -777,42 +805,25 @@ async fn video_is_off_until_a_server_is_configured() {
 }
 
 #[test]
-fn settings_are_checked_at_startup() {
-    let build = |api: Option<&str>, publish: Option<&str>| {
-        VideoService::from_settings(|name| {
-            Ok(match name {
-                "api_url" => api,
-                "publish_url" => publish,
-                _ => None,
-            }
-            .map(str::to_owned))
-        })
+fn settings_are_checked_before_they_are_used() {
+    let build = |api: Option<&str>, webrtc: Option<&str>, publish: Option<&str>| {
+        let settings = VideoSettings {
+            api_url: api.map(str::to_owned),
+            webrtc_url: webrtc.map(str::to_owned),
+            publish_url: publish.map(str::to_owned),
+        };
+        VideoService::new(&settings, "hub-key").map(|service| service.is_some())
     };
-    assert!(build(None, None).expect("off").is_none());
-    let playback = |address: &str| {
-        VideoService::from_settings(|name| {
-            Ok(match name {
-                "api_url" => Some("http://127.0.0.1:9997".to_owned()),
-                "webrtc_url" => Some(address.to_owned()),
-                _ => None,
-            })
-        })
-    };
-    assert!(playback("http://127.0.0.1:8889").is_ok());
-    assert!(playback("http://192.0.2.1:8889").is_err());
-    assert!(build(None, Some("rtmp://host")).is_err());
-    assert!(
-        build(Some("http://127.0.0.1:9997"), None)
-            .expect("local")
-            .is_some()
-    );
-    assert!(build(Some("http://192.0.2.1:9997"), None).is_err());
-    assert!(
-        build(Some("https://video.example.org"), None)
-            .expect("remote")
-            .is_some()
-    );
-    assert!(build(Some("https://video.example.org"), Some("http://host")).is_err());
+    let local = Some("http://127.0.0.1:9997");
+    let remote = Some("https://video.example.org");
+    assert!(!build(None, None, None).expect("off"));
+    assert!(build(local, None, None).expect("local"));
+    assert!(build(remote, None, None).expect("remote"));
+    assert!(build(local, Some("http://127.0.0.1:8889"), None).expect("playback"));
+    assert!(build(local, Some("http://192.0.2.1:8889"), None).is_err());
+    assert!(build(None, None, Some("rtmp://host")).is_err());
+    assert!(build(Some("http://192.0.2.1:9997"), None, None).is_err());
+    assert!(build(remote, None, Some("http://host")).is_err());
 }
 
 /// Released clients decode field 13 with these functions and must drop the message.

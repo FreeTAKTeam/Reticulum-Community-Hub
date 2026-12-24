@@ -20,10 +20,10 @@
 
     <LoadingSkeleton v-if="!overview && !error" />
     <WallNotice v-else-if="overview && !overview.enabled" title="No video server">
-      Set RCH_VIDEO_API_URL and RCH_VIDEO_WEBRTC_URL on the hub to connect MediaMTX.
+      Connect a MediaMTX server under Video control.
     </WallNotice>
     <WallNotice v-else-if="overview && !overview.playback" title="Watching is off">
-      Set RCH_VIDEO_WEBRTC_URL on the hub.
+      Enter the server's WebRTC address under Video control.
     </WallNotice>
     <template v-else-if="overview">
       <div v-if="!resting && shown.length" ref="stage">
@@ -45,7 +45,8 @@
           <h3>Not sending now</h3>
           <ul>
             <li v-for="stream in waiting" :key="stream.streamId" class="cui-chip">
-              {{ stream.name }}<template v-if="stream.operatorName"> · {{ stream.operatorName }}</template>
+              {{ stream.name }}<template v-if="stream.operatorName"> · {{ stream.operatorName }}</template
+              ><template v-if="stream.stopped"> · stopped</template>
             </li>
           </ul>
         </div>

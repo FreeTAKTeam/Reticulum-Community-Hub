@@ -9,6 +9,7 @@ export const endpoints = {
   files: "/File",
   images: "/Image",
   videoStreams: "/Video/Streams",
+  videoServer: "/Video/Server",
   chatMessages: "/Chat/Messages",
   chatTraffic: "/Chat/Traffic",
   chatMessage: "/Chat/Message",

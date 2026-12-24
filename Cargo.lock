@@ -1854,8 +1854,8 @@ dependencies = [
 
 [[package]]
 name = "r3akt-video"
-version = "0.2.0"
-source = "git+https://github.com/FreeTAKTeam/R3AKT.git?rev=068785c195063ea6e4287983b915f2ad9c650f08#068785c195063ea6e4287983b915f2ad9c650f08"
+version = "0.3.0"
+source = "git+https://github.com/FreeTAKTeam/R3AKT.git?rev=77ef60b2bc7c87cc60d7b7363352ebe6aa67c504#77ef60b2bc7c87cc60d7b7363352ebe6aa67c504"
 dependencies = [
  "base64 0.22.1",
  "rmpv",

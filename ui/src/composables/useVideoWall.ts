@@ -29,7 +29,7 @@ export const useVideoWall = () => {
       if (own.signal.aborted) { return; }
       overview.value = next;
       error.value = "";
-      // Turning video on needs a restart of the hub.
+      // Whoever turns video on asks again.
       if (!next.enabled) { return; }
     } catch (failure) {
       if (own.signal.aborted) { return; }
@@ -66,5 +66,5 @@ export const useVideoWall = () => {
 
   const live = computed(() => overview.value?.streams.filter((stream) => stream.live) ?? []);
   const waiting = computed(() => overview.value?.streams.filter((stream) => !stream.live) ?? []);
-  return { overview, live, waiting, error, resting };
+  return { overview, live, waiting, error, resting, refresh: poll };
 };

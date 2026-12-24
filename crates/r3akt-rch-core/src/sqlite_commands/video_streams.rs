@@ -20,13 +20,18 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
             started_at INTEGER,
             absent_since INTEGER,
             device TEXT,
-            operator_uid TEXT);",
+            operator_uid TEXT,
+            stopped INTEGER NOT NULL DEFAULT 0);",
     )?;
-    // Databases from before the video wall lack these two.
-    for column in ["device", "operator_uid"] {
+    // Older databases lack these.
+    for (column, kind) in [
+        ("device", "TEXT"),
+        ("operator_uid", "TEXT"),
+        ("stopped", "INTEGER NOT NULL DEFAULT 0"),
+    ] {
         if !sqlite_table_has_column(connection, "rch_video_streams", column)? {
             connection.execute_batch(&format!(
-                "ALTER TABLE rch_video_streams ADD COLUMN {column} TEXT"
+                "ALTER TABLE rch_video_streams ADD COLUMN {column} {kind}"
             ))?;
         }
     }
@@ -45,6 +50,8 @@ pub struct VideoStreamRow {
     pub device: Option<String>,
     /// The team member who handles the device.
     pub operator_uid: Option<String>,
+    /// The operator closed it: nobody may send it until it is started again.
+    pub stopped: bool,
     pub created_at: u64,
     pub tracker: StreamTracker,
 }
@@ -60,7 +67,7 @@ impl VideoStreamRow {
     }
 }
 
-const COLUMNS: &str = "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since,device,operator_uid";
+const COLUMNS: &str = "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since,device,operator_uid,stopped";
 
 fn read_optional_u64(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64>> {
     match row.get_ref(index)? {
@@ -80,6 +87,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
         created_at: sqlite_read_u64(row, 5)?,
         device: row.get(9)?,
         operator_uid: row.get(10)?,
+        stopped: row.get(11)?,
         tracker: StreamTracker {
             revision: row.get(6)?,
             live: read_optional_u64(row, 7)?.map(|started_at| LiveStream {
@@ -181,7 +189,26 @@ impl RchCommandTransaction<'_> {
         find(&self.transaction, *stream_id)
     }
 
-    /// Saves what was observed; false when the stream was removed or changed meanwhile.
+    /// Closes or opens a stream for its publisher, and returns it as it is now.
+    pub fn set_video_stream_stopped(
+        &self,
+        stream_id: &[u8; 8],
+        stopped: bool,
+    ) -> Result<Option<VideoStreamRow>, RchCoreError> {
+        Ok(self
+            .transaction
+            .query_row(
+                &format!(
+                    "UPDATE rch_video_streams SET stopped=?2 WHERE stream_id=?1 RETURNING {COLUMNS}"
+                ),
+                params![stream_id, stopped],
+                read,
+            )
+            .optional()?)
+    }
+
+    /// Saves what was observed; false when the stream was removed or changed
+    /// meanwhile. One that was stopped meanwhile can't start.
     pub fn save_video_stream_state(
         &self,
         stream_id: &[u8; 8],
@@ -191,7 +218,7 @@ impl RchCommandTransaction<'_> {
         let started_at = after.live.map(|live| live.started_at);
         let absent_since = after.live.and_then(|live| live.absent_since);
         let changed = self.transaction.execute(
-            "UPDATE rch_video_streams SET revision=?3,started_at=?4,absent_since=?5 WHERE stream_id=?1 AND revision=?2",
+            "UPDATE rch_video_streams SET revision=?3,started_at=?4,absent_since=?5 WHERE stream_id=?1 AND revision=?2 AND (stopped=0 OR ?4 IS NULL)",
             params![
                 stream_id,
                 before.revision,
@@ -233,6 +260,7 @@ mod tests {
             created_at: u64::from(id),
             device: (id == 1).then(|| "drone".into()),
             operator_uid: (id == 1).then(|| "member".into()),
+            stopped: false,
             tracker: StreamTracker::default(),
         }
     }
@@ -258,13 +286,14 @@ mod tests {
     }
 
     #[test]
-    fn a_database_from_before_the_wall_keeps_its_streams() {
+    fn an_older_database_keeps_its_streams() {
         let connection = Connection::open_in_memory().expect("memory");
         initialize(&connection).expect("new");
         connection
             .execute_batch(
                 "ALTER TABLE rch_video_streams DROP COLUMN device;
                  ALTER TABLE rch_video_streams DROP COLUMN operator_uid;
+                 ALTER TABLE rch_video_streams DROP COLUMN stopped;
                  INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,created_at,revision)
                  VALUES(X'0202020202020202','key-2','Drone 1','team',2,0);",
             )
@@ -300,6 +329,36 @@ mod tests {
         drop(unit);
         let kept = store.video_stream(&[1; 8]).expect("get").expect("row");
         assert_eq!(kept.tracker, before);
+    }
+
+    #[test]
+    fn a_stopped_stream_can_end_but_not_start() {
+        let mut store = store();
+        store.insert_video_stream(&row(1), 1).expect("insert");
+        let tracker = |revision, live: bool| StreamTracker {
+            revision,
+            live: live.then_some(LiveStream {
+                started_at: 100,
+                absent_since: None,
+            }),
+        };
+        let unit = store.begin_r3akt_command().expect("begin");
+        let set = |stopped| {
+            unit.set_video_stream_stopped(&[1; 8], stopped)
+                .expect("set")
+        };
+        let save = |before: StreamTracker, after: StreamTracker| {
+            unit.save_video_stream_state(&[1; 8], &before, &after)
+                .expect("save")
+        };
+        assert!(save(tracker(0, false), tracker(1, true)));
+        assert!(set(true).expect("row").stopped);
+        assert!(save(tracker(1, true), tracker(2, false)));
+        assert!(!save(tracker(2, false), tracker(3, true)));
+        assert!(!set(false).expect("row").stopped);
+        assert!(save(tracker(2, false), tracker(3, true)));
+        let unknown = unit.set_video_stream_stopped(&[9; 8], true);
+        assert!(unknown.expect("set").is_none());
     }
 
     #[test]

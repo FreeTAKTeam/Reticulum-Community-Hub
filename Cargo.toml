@@ -37,7 +37,7 @@ r3akt-rch-server = { path = "crates/r3akt-rch-server" }
 r3akt-tak-connector = { path = "crates/r3akt-tak-connector" }
 r3akt-transport-rns = { path = "crates/r3akt-transport-rns" }
 # Shared by the R3AKT apps: the video message, stream state and MediaMTX control.
-r3akt-video = { git = "https://github.com/FreeTAKTeam/R3AKT.git", rev = "068785c195063ea6e4287983b915f2ad9c650f08" }
+r3akt-video = { git = "https://github.com/FreeTAKTeam/R3AKT.git", rev = "77ef60b2bc7c87cc60d7b7363352ebe6aa67c504" }
 rand_core = { version = "0.6.4", features = ["getrandom"] }
 rns-core = { package = "reticulum-rs-core", git = "https://github.com/FreeTAKTeam/LXMF-rs.git", rev = "3d2d5181c81682dbea6ab347c85566b48bcad2f9", version = "0.20.0" }
 rns-rpc = { package = "reticulum-rs-rpc", git = "https://github.com/FreeTAKTeam/LXMF-rs.git", rev = "3d2d5181c81682dbea6ab347c85566b48bcad2f9", version = "0.20.0" }

@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use r3akt_rch_core::{RchCommandTransaction, RchSqliteStore, VideoStreamRow};
+use r3akt_rch_core::{RchCommandTransaction, RchCoreError, RchSqliteStore, VideoStreamRow};
 use r3akt_video::{StreamTracker, VideoAnnouncement, encode_video_announcement};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -48,29 +48,48 @@ pub(super) fn save_observation(
     })
 }
 
-pub(super) struct Removed {
+/// A stream that was removed or stopped.
+pub(super) struct Closed {
     pub stream: VideoStreamRow,
     /// The end of a stream that was live, and its number of recipients.
     pub end: Option<(VideoAnnouncement, usize)>,
 }
 
 /// Removes a stream, and queues its end if it was live. None when it is unknown.
-pub(super) fn remove(state: &AppState, stream_id: [u8; 8]) -> Result<Option<Removed>, ApiError> {
+pub(super) fn remove(state: &AppState, stream_id: [u8; 8]) -> Result<Option<Closed>, ApiError> {
+    close(state, |unit| unit.delete_video_stream(&stream_id))
+}
+
+/// Stops a stream, and queues its end if it was live. None when it is unknown.
+pub(super) fn stop(state: &AppState, stream_id: [u8; 8]) -> Result<Option<Closed>, ApiError> {
+    close(state, |unit| {
+        unit.set_video_stream_stopped(&stream_id, true)
+    })
+}
+
+fn close(
+    state: &AppState,
+    change: impl FnOnce(&RchCommandTransaction<'_>) -> Result<Option<VideoStreamRow>, RchCoreError>,
+) -> Result<Option<Closed>, ApiError> {
     let unwanted = unwanted_clients(state)?;
     queue_with_change(state, |unit| {
-        let Some(mut stream) = unit.delete_video_stream(&stream_id).map_err(internal)? else {
+        let Some(mut stream) = change(unit).map_err(internal)? else {
             return Ok((None, Vec::new()));
         };
         if stream.tracker.live.is_none() {
-            return Ok((Some(Removed { stream, end: None }), Vec::new()));
+            return Ok((Some(Closed { stream, end: None }), Vec::new()));
         }
+        let before = stream.tracker;
         let end = stream
             .tracker
-            .end(stream_id)
+            .end(stream.stream_id)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
+        // Changes nothing for a stream that is gone.
+        unit.save_video_stream_state(&stream.stream_id, &before, &stream.tracker)
+            .map_err(internal)?;
         let queued = team_messages(state, unit, &stream, &end, &unwanted)?;
         let end = Some((end, queued.len()));
-        Ok((Some(Removed { stream, end }), queued))
+        Ok((Some(Closed { stream, end }), queued))
     })
 }
 
@@ -160,6 +179,6 @@ fn unwanted_clients(state: &AppState) -> Result<HashSet<String>, ApiError> {
         .collect())
 }
 
-fn internal(error: r3akt_rch_core::RchCoreError) -> ApiError {
+fn internal(error: RchCoreError) -> ApiError {
     ApiError::Internal(error.to_string())
 }

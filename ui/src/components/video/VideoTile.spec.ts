@@ -13,7 +13,8 @@ vi.mock("../../composables/useVideoPlayback", () => ({
 }));
 
 const stream: VideoStream = {
-  streamId: "1", name: "Binox north", teamColor: "DARK_BLUE", device: "binox", operatorName: "Lena", live: true, startedAt: 1
+  streamId: "1", name: "Binox north", teamColor: "DARK_BLUE", device: "binox", operatorName: "Lena", live: true, startedAt: 1,
+  stopped: false, media: null
 };
 let app: App | undefined;
 const mount = (maximized = false) => {
