@@ -17,6 +17,22 @@ it("stacks the videos on a phone and beside a tall window", () => {
   expect(largestTiles(2, 900, 1400)).toEqual({ columns: 1, width: 900 });
 });
 
+it("puts two videos side by side unless a stack is clearly larger", () => {
+  // The wall in a 1600x1000 window, with RCH's menu open and closed, and with and without the list below it.
+  expect(largestTiles(2, 1216, 792)).toEqual({ columns: 2, width: 603 });
+  expect(largestTiles(2, 1216, 830)).toEqual({ columns: 2, width: 603 });
+  expect(largestTiles(2, 1392, 792)).toEqual({ columns: 2, width: 691 });
+  // Beside the closed menu of a window 412 wide.
+  expect(largestTiles(2, 248, 700)).toEqual({ columns: 1, width: 248 });
+});
+
+it("keeps the largest size for three to nine videos", () => {
+  const widths = (width: number, height: number) =>
+    [3, 4, 5, 6, 7, 8, 9].map((count) => largestTiles(count, width, height).width);
+  expect(widths(1216, 792)).toEqual([603, 603, 398, 398, 368, 368, 368]);
+  expect(widths(1392, 792)).toEqual([606, 606, 457, 457, 368, 368, 368]);
+});
+
 it("leaves room for what stands above and below the videos", async () => {
   vi.stubGlobal("innerHeight", 1000);
   const element = (sizes: object) => Object.assign(document.createElement("div"), sizes);

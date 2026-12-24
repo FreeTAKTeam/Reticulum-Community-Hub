@@ -70,7 +70,7 @@ A hub holds at most 32 streams. Starts, ends and server problems are in the even
 
 - **Starts and ends:** the page asks RCH every 3 seconds. A new video appears by itself, and an ended one leaves; the others play on.
 - **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 6 seconds the page connects again, and it keeps trying. Only a video with a problem gets an orange or red edge.
-- **Layout:** the wall gives one to nine videos the largest equal size that fits the window, with the list of streams that are not sending still in view. From the tenth on there is a second page, and only the page on screen is fetched and decoded.
+- **Layout:** the wall gives one to nine videos the largest equal size that fits the window, with the list of streams that are not sending still in view. Two videos stand side by side where a stack would be hardly larger. From the tenth on there is a second page, and only the page on screen is fetched and decoded.
 - **One video:** **Maximize**, or a double click on the picture, gives it the whole wall. **Back to all** or Escape returns. The others stay connected meanwhile, so they are back at once. When the maximized video ends, the wall returns by itself.
 - **Out of sight:** 30 seconds after the browser tab is hidden, all playback ends. It returns with the tab.
 - **Sound:** none.

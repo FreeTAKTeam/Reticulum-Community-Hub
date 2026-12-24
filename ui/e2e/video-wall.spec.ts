@@ -85,6 +85,11 @@ test("the wall plays what MediaMTX has, from one video to nine", async ({ page }
     for (; sending < count; sending += 1) { await server.send(page, String(sending), streams[sending][1]); }
     await expectPlaying(page, count);
     await picture(page, info, `wall-${count}`);
+    if (count === 2) {
+      const [left, right] = await page.locator(".video-tile").evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().top));
+      expect(left, "two videos stand side by side").toBe(right);
+    }
   }
   // Nobody was connected twice while others came.
   expect(calls).toEqual({ started: 5, ended: 0 });

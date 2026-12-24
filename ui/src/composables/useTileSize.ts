@@ -5,25 +5,32 @@ const RATIO = 16 / 9;
 /** The bar below each picture, and the edge around the tile. */
 const BAR = 50;
 const PHONE_WIDTH = 640;
+/** A row less is worth this much of the size. */
+const NEARLY = 0.93;
 /** Space left free under the wall. */
 const MARGIN = 12;
 const MIN_HEIGHT = 240;
 
 export interface TileSize { columns: number; width: number }
 
-/** The columns with which `count` equal tiles, each a 16:9 picture over its bar, get as large as the space allows. */
+/**
+ * The columns with which `count` equal tiles, each a 16:9 picture over its bar, get as large as the
+ * space allows. Of layouts that give nearly the same size, the one with the fewest rows wins.
+ */
 export const largestTiles = (count: number, width: number, height: number): TileSize => {
   if (width < PHONE_WIDTH) { return { columns: 1, width: Math.floor(width) }; }
-  let best: TileSize = { columns: 1, width: 0 };
-  for (let columns = 1; columns <= Math.max(1, count); columns += 1) {
+  const layouts = Array.from({ length: Math.max(1, count) }, (_, index) => {
+    const columns = index + 1;
     const rows = Math.ceil(count / columns) || 1;
-    const tile = Math.floor(Math.min(
+    return { columns, rows, width: Math.floor(Math.min(
       (width - (columns - 1) * GAP) / columns,
       ((height - (rows - 1) * GAP) / rows - BAR) * RATIO
-    ));
-    if (tile > best.width) { best = { columns, width: tile }; }
-  }
-  return best;
+    )) };
+  });
+  const enough = Math.max(...layouts.map((layout) => layout.width)) * NEARLY;
+  const [best] = layouts.filter((layout) => layout.width >= enough)
+    .sort((a, b) => a.rows - b.rows || b.width - a.width);
+  return { columns: best.columns, width: best.width };
 };
 
 interface Parts {
