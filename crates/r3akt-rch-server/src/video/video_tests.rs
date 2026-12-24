@@ -1,0 +1,493 @@
+//! Drives the worker and the routes against a stand-in for the `MediaMTX`
+//! control API that asks RCH for access, as the real server does.
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use http_body_util::BodyExt as _;
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+
+use super::worker::run_pass;
+use super::*;
+
+const TEAM: &str = r3akt_profile_rch::teams::CANONICAL_TEAMS[0].0;
+const KEY: &str = "test-api-key";
+
+#[derive(Default)]
+struct Media {
+    configured: BTreeMap<String, Value>,
+    live: BTreeSet<String>,
+    authorization: Option<String>,
+    broken: bool,
+}
+
+type Shared = Arc<Mutex<Media>>;
+
+/// One item per page, so that every list exercises paging.
+fn page(items: &[Value], query: &BTreeMap<String, String>) -> Json<Value> {
+    let page: usize = query["page"].parse().expect("page");
+    Json(json!({
+        "itemCount": items.len(),
+        "pageCount": items.len(),
+        "items": items.get(page).into_iter().collect::<Vec<_>>(),
+    }))
+}
+
+async fn configured(
+    State(media): State<Shared>,
+    headers: HeaderMap,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Result<Json<Value>, StatusCode> {
+    let mut media = media.lock().expect("media");
+    if media.broken {
+        return Err(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    media.authorization = headers
+        .get("Authorization")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let items: Vec<Value> = media
+        .configured
+        .keys()
+        .map(|name| json!({"name": name}))
+        .collect();
+    Ok(page(&items, &query))
+}
+
+async fn active(
+    State(media): State<Shared>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Json<Value> {
+    let media = media.lock().expect("media");
+    let items: Vec<Value> = media
+        .configured
+        .keys()
+        .map(|name| json!({"name": name, "available": media.live.contains(name), "tracks": []}))
+        .collect();
+    page(&items, &query)
+}
+
+async fn add(
+    State(media): State<Shared>,
+    Path(name): Path<String>,
+    Json(body): Json<Value>,
+) -> StatusCode {
+    let mut media = media.lock().expect("media");
+    if media.configured.insert(name, body).is_some() {
+        return StatusCode::BAD_REQUEST;
+    }
+    StatusCode::OK
+}
+
+async fn drop_path(State(media): State<Shared>, Path(name): Path<String>) -> StatusCode {
+    let mut media = media.lock().expect("media");
+    media.live.remove(&name);
+    match media.configured.remove(&name) {
+        Some(_) => StatusCode::OK,
+        None => StatusCode::NOT_FOUND,
+    }
+}
+
+struct Setup {
+    state: AppState,
+    media: Shared,
+    directory: std::path::PathBuf,
+}
+
+impl Setup {
+    async fn new() -> Self {
+        let media = Shared::default();
+        let app = Router::new()
+            .route("/v3/config/paths/list", get(configured))
+            .route("/v3/paths/list", get(active))
+            .route("/v3/config/paths/add/{name}", post(add))
+            .route("/v3/config/paths/delete/{name}", delete(drop_path))
+            .with_state(Arc::clone(&media));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let api = format!("http://{}", listener.local_addr().expect("address"));
+        tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+
+        let directory = std::env::temp_dir().join(format!("rch-video-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&directory).expect("directory");
+        let mut state = AppState::from_sqlite_path(directory.join("rch.sqlite3"))
+            .expect("state")
+            .with_api_key(KEY);
+        state.video = VideoService::from_settings(|name| {
+            Ok(Some(match name {
+                "api_url" => api.clone(),
+                _ => "rtmp://video.example.org:1935".to_owned(),
+            }))
+        })
+        .expect("settings")
+        .map(Arc::new);
+        Self {
+            state,
+            media,
+            directory,
+        }
+    }
+
+    async fn pass(&self) {
+        let state = self.state.clone();
+        tokio::task::spawn_blocking(move || {
+            let video = Arc::clone(state.video().expect("video"));
+            run_pass(&state, &video);
+        })
+        .await
+        .expect("pass");
+    }
+
+    async fn call(&self, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        call(&self.state, method, uri, body, Some(KEY)).await
+    }
+
+    async fn access(&self, action: &str, path: &str, password: &str) -> StatusCode {
+        let body = json!({
+            "user": "rch", "password": password, "token": "", "ip": "203.0.113.9",
+            "action": action, "path": path, "protocol": "rtmp", "id": "", "query": "",
+        });
+        call(
+            &self.state,
+            Method::POST,
+            "/internal/video/access",
+            Some(body),
+            None,
+        )
+        .await
+        .0
+    }
+
+    fn events(&self) -> Vec<String> {
+        let events = self.state.system_events.read().expect("events");
+        events
+            .iter()
+            .map(|event| event.event_type.clone())
+            .filter(|kind| kind.starts_with("video_"))
+            .collect()
+    }
+
+    /// Makes the recorded absence old enough to count as an end.
+    fn age_absence(&self) {
+        let path = self.state.sqlite_path.as_deref().expect("path");
+        rusqlite::Connection::open(path)
+            .expect("database")
+            .execute(
+                "UPDATE rch_video_streams SET absent_since=absent_since-60",
+                [],
+            )
+            .expect("age");
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_dir_all(&self.directory) {
+            eprintln!("test cleanup: {error}");
+        }
+    }
+}
+
+async fn call(
+    state: &AppState,
+    method: Method,
+    uri: &str,
+    body: Option<Value>,
+    key: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(key) = key {
+        request = request.header("X-API-Key", key);
+    }
+    let request = match body {
+        Some(body) => request
+            .header("Content-Type", "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    }
+    .expect("request");
+    let response = crate::create_app_with_state(state.clone())
+        .oneshot(request)
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body")
+        .to_bytes();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).expect("json")
+    };
+    (status, value)
+}
+
+fn new_stream() -> Option<Value> {
+    Some(json!({"name": "Drone 1", "teamUid": TEAM}))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_lives_from_registration_to_removal() {
+    let setup = Setup::new().await;
+    setup
+        .media
+        .lock()
+        .expect("media")
+        .configured
+        .insert("someone-else".into(), json!({}));
+
+    let (status, stream) = setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = stream["streamId"].as_str().expect("id").to_owned();
+    let path = stream["publish"]["path"].as_str().expect("path").to_owned();
+    let key = stream["publish"]["key"].as_str().expect("key").to_owned();
+    assert_eq!(path, format!("r3v-{id}"));
+    assert_eq!(
+        stream["publish"]["url"],
+        format!("rtmp://video.example.org:1935/{path}?user=rch&pass={key}")
+    );
+
+    // The path exists before anyone publishes to it.
+    setup.pass().await;
+    assert_eq!(
+        setup.media.lock().expect("media").configured[&path],
+        json!({"source": "publisher"})
+    );
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["server"]["reachable"], true);
+    assert_eq!(list["items"][0]["live"], false);
+    assert!(!list.to_string().contains(&key), "the list shows no key");
+
+    setup.media.lock().expect("media").live.insert(path.clone());
+    setup.pass().await;
+    setup.pass().await;
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["items"][0]["live"], true);
+    assert_eq!(list["items"][0]["revision"], 1);
+
+    let uri = format!("/Video/Streams/{id}");
+    let (status, _) = setup.call(Method::DELETE, &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        setup.access("publish", &path, &key).await,
+        StatusCode::FORBIDDEN
+    );
+    setup.pass().await;
+    let left: Vec<String> = setup
+        .media
+        .lock()
+        .expect("media")
+        .configured
+        .keys()
+        .cloned()
+        .collect();
+    assert_eq!(left, ["someone-else"], "only RCH's own path goes");
+    let (status, _) = setup.call(Method::DELETE, &uri, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        setup.events(),
+        [
+            "video_server_ready",
+            "video_stream_started",
+            "video_stream_ended"
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_media_server_gets_its_paths_back() {
+    let setup = Setup::new().await;
+    let (_, stream) = setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+    let path = stream["publish"]["path"].as_str().expect("path").to_owned();
+    setup.pass().await;
+    setup.media.lock().expect("media").live.insert(path.clone());
+    setup.pass().await;
+
+    // An error says nothing about the stream, so it stays live.
+    setup.media.lock().expect("media").broken = true;
+    setup.pass().await;
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["server"]["reachable"], false);
+    assert_eq!(list["items"][0]["live"], true);
+
+    *setup.media.lock().expect("media") = Media::default();
+    setup.pass().await;
+    assert!(
+        setup
+            .media
+            .lock()
+            .expect("media")
+            .configured
+            .contains_key(&path)
+    );
+    // A short absence is no end yet.
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["items"][0]["live"], true);
+    setup.age_absence();
+    setup.pass().await;
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["items"][0]["live"], false);
+    assert_eq!(list["items"][0]["revision"], 2);
+    assert_eq!(
+        setup.events(),
+        [
+            "video_server_ready",
+            "video_stream_started",
+            "video_server_error",
+            "video_server_ready",
+            "video_stream_ended"
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_key_opens_only_its_own_door() {
+    let setup = Setup::new().await;
+    let (_, first) = setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+    let (_, second) = setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+    let path = first["publish"]["path"].as_str().expect("path");
+    let key = first["publish"]["key"].as_str().expect("key");
+    let other = second["publish"]["key"].as_str().expect("key");
+    let hub = setup.state.video().expect("video").hub_key.clone();
+
+    let allowed = StatusCode::NO_CONTENT;
+    let denied = StatusCode::FORBIDDEN;
+    assert_eq!(setup.access("publish", path, key).await, allowed);
+    assert_eq!(setup.access("publish", path, other).await, denied);
+    assert_eq!(setup.access("publish", path, KEY).await, denied);
+    assert_eq!(setup.access("read", path, key).await, denied);
+    assert_eq!(setup.access("read", path, &hub).await, allowed);
+    assert_eq!(setup.access("api", "", &hub).await, allowed);
+    assert_eq!(setup.access("api", "", key).await, denied);
+    assert_eq!(setup.access("playback", path, &hub).await, denied);
+    assert_eq!(
+        setup.access("publish", path, "").await,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // RCH sends the same hub key to the control API.
+    setup.pass().await;
+    let sent = setup.media.lock().expect("media").authorization.clone();
+    let expected = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        format!("rch:{hub}"),
+    );
+    assert_eq!(sent, Some(format!("Basic {expected}")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn registration_needs_the_operator_and_valid_details() {
+    let setup = Setup::new().await;
+    let (status, _) = call(
+        &setup.state,
+        Method::POST,
+        "/Video/Streams",
+        new_stream(),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for body in [
+        json!({"name": "", "teamUid": TEAM}),
+        json!({"name": "a name of twenty-five bytes", "teamUid": TEAM}),
+        json!({"name": "Drone 1", "teamUid": "nobody"}),
+        json!({"name": "Drone 1", "teamUid": TEAM, "objectId": "12"}),
+        json!({"name": "Drone 1", "teamUid": TEAM, "key": "mine"}),
+    ] {
+        let (status, _) = setup
+            .call(Method::POST, "/Video/Streams", Some(body.clone()))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    }
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    assert_eq!(list["items"], json!([]));
+}
+
+#[tokio::test]
+async fn video_is_off_until_a_server_is_configured() {
+    let state = AppState::default().with_api_key(KEY);
+    let (status, list) = call(&state, Method::GET, "/Video/Streams", None, Some(KEY)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list["enabled"], false);
+    let (status, _) = call(
+        &state,
+        Method::POST,
+        "/Video/Streams",
+        new_stream(),
+        Some(KEY),
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let body = json!({"action": "publish", "path": "r3v-0000000000000000", "password": "x"});
+    let (status, _) = call(
+        &state,
+        Method::POST,
+        "/internal/video/access",
+        Some(body),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[test]
+fn settings_are_checked_at_startup() {
+    let build = |api: Option<&str>, publish: Option<&str>| {
+        VideoService::from_settings(|name| {
+            Ok(if name == "api_url" { api } else { publish }.map(str::to_owned))
+        })
+    };
+    assert!(build(None, None).expect("off").is_none());
+    assert!(build(None, Some("rtmp://host")).is_err());
+    assert!(
+        build(Some("http://127.0.0.1:9997"), None)
+            .expect("local")
+            .is_some()
+    );
+    assert!(build(Some("http://192.0.2.1:9997"), None).is_err());
+    assert!(
+        build(Some("https://video.example.org"), None)
+            .expect("remote")
+            .is_some()
+    );
+    assert!(build(Some("https://video.example.org"), Some("http://host")).is_err());
+}
+
+/// Released clients decode field 13 with these functions and must drop the message.
+#[test]
+fn released_clients_see_an_event_they_do_not_know() {
+    assert_eq!(r3akt_video::FIELD_EVENT, r3akt_profile_rch::FIELD_EVENT);
+    let start = r3akt_video::VideoAnnouncement::Start(r3akt_video::VideoStart {
+        stream_id: [1; 8],
+        revision: 1,
+        started_at: 1_798_081_951,
+        valid_for_minutes: 30,
+        name: Some("Drone 1".into()),
+        object_id: Some([2; 16]),
+    });
+    let end = r3akt_video::VideoAnnouncement::End(r3akt_video::VideoEnd {
+        stream_id: [1; 8],
+        revision: 2,
+    });
+    for announcement in [start, end] {
+        let fields = r3akt_video::encode_video_announcement(&announcement).expect("encode");
+        assert!(r3akt_profile_rch::decode_events(&fields).is_err());
+    }
+}

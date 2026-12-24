@@ -198,7 +198,8 @@ where
         &hub_service_config,
     )?
     .with_api_bind(api_bind)
-    .configure_identity_directory()?;
+    .configure_identity_directory()?
+    .configure_video()?;
     state.start_managed_reticulumd()?;
     if let Err(error) = state.register_lxmf_zmq_service_identity() {
         cli_runtime::cleanup_after_startup_failure(&state, "identity registration");
@@ -217,13 +218,7 @@ where
         return Err(error.into());
     }
     let app = create_app_for_runtime(state.clone(), ui_dist_path.as_ref());
-    let cache_worker = r3akt_rch_server::spawn_message_cache_maintenance(state.clone());
-    let inbound_worker = r3akt_rch_server::spawn_reticulumd_inbound_worker(state.clone());
-    let cpu_worker = r3akt_rch_server::spawn_cpu_sampler(state.clone());
-    let announce_worker = r3akt_rch_server::spawn_rch_identity_announce_worker(
-        state.clone(),
-        hub_service_config.announce_interval,
-    );
+    let workers = cli_runtime::start_workers(&state, hub_service_config.announce_interval);
     println!("r3akt-rch-server listening on http://{}", args.bind);
     let signal_state = state.clone();
     let serve_result = axum::serve(
@@ -235,16 +230,7 @@ where
         r3akt_rch_server::request_runtime_exit(&signal_state);
     })
     .await;
-    let shutdown_result = cli_runtime::finish(
-        &state,
-        [
-            ("message cache", cache_worker),
-            ("inbound", inbound_worker),
-            ("identity announce", announce_worker),
-            ("cpu sampler", cpu_worker),
-        ],
-    )
-    .await;
+    let shutdown_result = cli_runtime::finish(&state, workers).await;
     if let Err(error) = &shutdown_result {
         eprintln!("r3akt-rch-server shutdown warning: {error}");
     }

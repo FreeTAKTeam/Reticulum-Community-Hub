@@ -18,6 +18,7 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
     )?;
     super::marker_pictures::initialize(connection)?;
     super::library::initialize(connection)?;
+    super::video_streams::initialize(connection)?;
     Ok(())
 }
 impl RchSqliteStore {

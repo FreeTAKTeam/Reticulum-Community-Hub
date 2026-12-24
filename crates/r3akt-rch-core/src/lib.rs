@@ -51,7 +51,7 @@ mod sqlite_roster;
 mod sqlite_settings;
 mod sqlite_values;
 pub use sqlite_commands::{
-    CommandDelta, LibraryRppPackage, MarkerPictureRow, RchCommandTransaction,
+    CommandDelta, LibraryRppPackage, MarkerPictureRow, RchCommandTransaction, VideoStreamRow,
 };
 pub use sqlite_marker_idempotency::MarkerCreation;
 pub use sqlite_operation_rights::OperationRightMutation;
@@ -468,6 +468,7 @@ const RCH_SQLITE_DATA_TABLES: &[&str] = &[
     "rch_library_mission_files",
     "rch_library_rpp_refs",
     "rch_library_rpp_packages",
+    "rch_video_streams",
     "rch_markers",
     "rch_zones",
     "rch_missions",

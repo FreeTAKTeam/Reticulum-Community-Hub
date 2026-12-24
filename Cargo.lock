@@ -1764,6 +1764,7 @@ dependencies = [
  "r3akt-mesh-delivery",
  "r3akt-profile-rch",
  "r3akt-protocol",
+ "r3akt-video",
  "rmp-serde",
  "rusqlite",
  "serde",
@@ -1792,6 +1793,7 @@ dependencies = [
  "r3akt-rch-bridge",
  "r3akt-rch-core",
  "r3akt-transport-rns",
+ "r3akt-video",
  "rand_core 0.6.4",
  "reticulum-rs-core",
  "reticulum-rs-rpc",
@@ -1848,6 +1850,19 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "zeromq",
+]
+
+[[package]]
+name = "r3akt-video"
+version = "0.1.0"
+source = "git+https://github.com/FreeTAKTeam/R3AKT.git?rev=ccd9c289d2b8f029bb60a17079de51c1b2f972f2#ccd9c289d2b8f029bb60a17079de51c1b2f972f2"
+dependencies = [
+ "base64 0.22.1",
+ "rmpv",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "ureq",
 ]
 
 [[package]]
@@ -2197,9 +2212,9 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "saa"
-version = "5.6.10"
+version = "5.6.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "13dee8ea62c23778d4463db8861b3881064975a73edbdeb704ab54d668fd7844"
+checksum = "be523773472ef1cc4a10345071a6ea2f9ca31d3711cce0be4ae99b0ac5b5d2d1"
 
 [[package]]
 name = "scc"

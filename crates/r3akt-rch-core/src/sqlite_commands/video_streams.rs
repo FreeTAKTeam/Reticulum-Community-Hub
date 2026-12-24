@@ -1,0 +1,243 @@
+//! Registered R3V/1 streams, each with its publish key and last announced state.
+use super::super::{Connection, sqlite_read_u64, sqlite_u64};
+use super::{RchCoreError, RchSqliteStore, params};
+use r3akt_video::{LiveStream, StreamDetails, StreamTracker};
+use rusqlite::{OptionalExtension, Row, TransactionBehavior};
+
+pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS rch_video_streams(
+            stream_id BLOB PRIMARY KEY,
+            publish_key TEXT NOT NULL,
+            name TEXT NOT NULL,
+            team_uid TEXT NOT NULL,
+            object_id BLOB,
+            created_at INTEGER NOT NULL,
+            revision INTEGER NOT NULL,
+            started_at INTEGER,
+            absent_since INTEGER);",
+    )?;
+    Ok(())
+}
+
+/// Times are Unix seconds.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VideoStreamRow {
+    pub stream_id: [u8; 8],
+    pub publish_key: String,
+    pub name: String,
+    pub team_uid: String,
+    pub object_id: Option<[u8; 16]>,
+    pub created_at: u64,
+    pub tracker: StreamTracker,
+}
+
+impl VideoStreamRow {
+    #[must_use]
+    pub fn details(&self) -> StreamDetails {
+        StreamDetails {
+            stream_id: self.stream_id,
+            name: Some(self.name.clone()),
+            object_id: self.object_id,
+        }
+    }
+}
+
+const COLUMNS: &str =
+    "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since";
+
+fn read_optional_u64(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64>> {
+    match row.get_ref(index)? {
+        rusqlite::types::ValueRef::Null => Ok(None),
+        _ => sqlite_read_u64(row, index).map(Some),
+    }
+}
+
+fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
+    let absent_since = read_optional_u64(row, 8)?;
+    Ok(VideoStreamRow {
+        stream_id: row.get(0)?,
+        publish_key: row.get(1)?,
+        name: row.get(2)?,
+        team_uid: row.get(3)?,
+        object_id: row.get(4)?,
+        created_at: sqlite_read_u64(row, 5)?,
+        tracker: StreamTracker {
+            revision: row.get(6)?,
+            live: read_optional_u64(row, 7)?.map(|started_at| LiveStream {
+                started_at,
+                absent_since,
+            }),
+        },
+    })
+}
+
+impl RchSqliteStore {
+    /// Every registered stream, oldest first.
+    pub fn video_streams(&self) -> Result<Vec<VideoStreamRow>, RchCoreError> {
+        let mut statement = self.connection.prepare(&format!(
+            "SELECT {COLUMNS} FROM rch_video_streams ORDER BY created_at,stream_id"
+        ))?;
+        let rows = statement
+            .query_map([], read)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn video_stream(
+        &self,
+        stream_id: &[u8; 8],
+    ) -> Result<Option<VideoStreamRow>, RchCoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM rch_video_streams WHERE stream_id=?1"),
+                [stream_id],
+                read,
+            )
+            .optional()?)
+    }
+
+    /// Registers a stream; false when the hub already holds `limit` of them.
+    pub fn insert_video_stream(
+        &mut self,
+        row: &VideoStreamRow,
+        limit: usize,
+    ) -> Result<bool, RchCoreError> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let count: usize =
+            transaction.query_row("SELECT COUNT(*) FROM rch_video_streams", [], |r| {
+                super::super::sqlite_read_usize(r, 0)
+            })?;
+        if count >= limit {
+            return Ok(false);
+        }
+        transaction.execute(
+            "INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,object_id,created_at,revision) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                row.stream_id,
+                row.publish_key,
+                row.name,
+                row.team_uid,
+                row.object_id,
+                sqlite_u64(row.created_at)?,
+                row.tracker.revision
+            ],
+        )?;
+        transaction.commit()?;
+        Ok(true)
+    }
+
+    /// Saves what was observed; false when the stream was removed or changed meanwhile.
+    pub fn save_video_stream_state(
+        &mut self,
+        stream_id: &[u8; 8],
+        before: &StreamTracker,
+        after: &StreamTracker,
+    ) -> Result<bool, RchCoreError> {
+        let started_at = after.live.map(|live| live.started_at);
+        let absent_since = after.live.and_then(|live| live.absent_since);
+        let changed = self.connection.execute(
+            "UPDATE rch_video_streams SET revision=?3,started_at=?4,absent_since=?5 WHERE stream_id=?1 AND revision=?2",
+            params![
+                stream_id,
+                before.revision,
+                after.revision,
+                started_at.map(sqlite_u64).transpose()?,
+                absent_since.map(sqlite_u64).transpose()?
+            ],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Removes a stream and returns it as it was.
+    pub fn delete_video_stream(
+        &mut self,
+        stream_id: &[u8; 8],
+    ) -> Result<Option<VideoStreamRow>, RchCoreError> {
+        Ok(self
+            .connection
+            .query_row(
+                &format!("DELETE FROM rch_video_streams WHERE stream_id=?1 RETURNING {COLUMNS}"),
+                [stream_id],
+                read,
+            )
+            .optional()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: u8) -> VideoStreamRow {
+        VideoStreamRow {
+            stream_id: [id; 8],
+            publish_key: format!("key-{id}"),
+            name: "Drone 1".into(),
+            team_uid: "team".into(),
+            object_id: (id == 1).then_some([9; 16]),
+            created_at: u64::from(id),
+            tracker: StreamTracker::default(),
+        }
+    }
+
+    fn store() -> RchSqliteStore {
+        RchSqliteStore::from_connection(Connection::open_in_memory().expect("memory"))
+            .expect("store")
+    }
+
+    #[test]
+    fn streams_are_kept_up_to_a_limit() {
+        let mut store = store();
+        assert!(store.insert_video_stream(&row(1), 2).expect("insert"));
+        assert!(store.insert_video_stream(&row(2), 2).expect("insert"));
+        assert!(!store.insert_video_stream(&row(3), 2).expect("full"));
+        assert!(store.video_streams().expect("list") == [row(1), row(2)]);
+        assert!(store.video_stream(&[2; 8]).expect("get") == Some(row(2)));
+        assert!(store.delete_video_stream(&[2; 8]).expect("delete") == Some(row(2)));
+        assert!(store.delete_video_stream(&[2; 8]).expect("again").is_none());
+        assert!(store.video_stream(&[2; 8]).expect("get").is_none());
+    }
+
+    #[test]
+    fn a_state_is_saved_only_over_the_state_it_was_read_from() {
+        let mut store = store();
+        store.insert_video_stream(&row(1), 1).expect("insert");
+        let before = StreamTracker::default();
+        let live = StreamTracker {
+            revision: 1,
+            live: Some(LiveStream {
+                started_at: 100,
+                absent_since: Some(120),
+            }),
+        };
+        assert!(
+            store
+                .save_video_stream_state(&[1; 8], &before, &live)
+                .expect("save")
+        );
+        let saved = store.video_stream(&[1; 8]).expect("get").expect("row");
+        assert_eq!(saved.tracker, live);
+        assert!(
+            !store
+                .save_video_stream_state(&[1; 8], &before, &live)
+                .expect("stale")
+        );
+        assert!(
+            !store
+                .save_video_stream_state(&[5; 8], &before, &live)
+                .expect("unknown")
+        );
+    }
+
+    #[test]
+    fn a_wipe_removes_streams_and_their_keys() {
+        let mut store = store();
+        store.insert_video_stream(&row(1), 1).expect("insert");
+        store.wipe_database().expect("wipe");
+        assert!(store.video_streams().expect("list").is_empty());
+    }
+}
