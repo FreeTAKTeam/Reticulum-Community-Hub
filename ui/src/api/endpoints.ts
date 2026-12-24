@@ -8,6 +8,7 @@ export const endpoints = {
   telemetry: "/Telemetry",
   files: "/File",
   images: "/Image",
+  videoStreams: "/Video/Streams",
   chatMessages: "/Chat/Messages",
   chatTraffic: "/Chat/Traffic",
   chatMessage: "/Chat/Message",

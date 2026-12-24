@@ -2,7 +2,7 @@
 
 RCH can control a [MediaMTX](https://mediamtx.org) server: MediaMTX carries the video over IP, and RCH decides which streams exist, who may send one and which are live. Video is off until you configure a server, and nothing else in RCH depends on it.
 
-This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH tells the team over LXMF when a stream starts or ends. Its API lets a web page watch a stream; the page itself comes next.
+This is the server side of [#341](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/issues/341). RCH tells the team over LXMF when a stream starts or ends. The web page plays the live ones together on a video wall.
 
 The parts that other apps can use, such as the MediaMTX client and the [announcement format](https://github.com/FreeTAKTeam/R3AKT/blob/main/docs/architecture/r3v-video.md), are in the `r3akt-video` crate in the [R3AKT repo](https://github.com/FreeTAKTeam/R3AKT). The root `Cargo.toml` pins its commit.
 
@@ -57,13 +57,25 @@ Let only the hub reach the control API, with a firewall rule or a reverse proxy.
 
 All calls need the usual RCH credential.
 
-- `POST /Video/Streams` with `{"name": "Drone 1", "teamUid": "…", "objectId": "…"}` registers a stream. The name has 1 to 24 bytes, and `objectId`, the map object it belongs to, is optional. The answer holds the publish path, user, key and, with `publish_url` set, the complete RTMP address for the drone app. **The key is shown only in this answer.** If it is lost, remove the stream and register it again.
+- `POST /Video/Streams` with `{"name": "Drone 1", "teamUid": "…", "objectId": "…", "device": "drone", "operatorUid": "…"}` registers a stream. The name has 1 to 24 bytes, and `objectId`, the map object it belongs to, is optional. So are `device` (`drone`, `binox`, `nightVision` or `camera`) and `operatorUid` (a team member); the video wall shows both, and the message to the team does not carry them. The answer holds the publish path, user, key and, with `publish_url` set, the complete RTMP address for the drone app. **The key is shown only in this answer.** If it is lost, remove the stream and register it again.
 - `GET /Video/Streams` lists the streams, whether each is live, and whether RCH can use the server.
 - `DELETE /Video/Streams/{stream_id}` removes a stream. RCH refuses its key from then on and removes the path.
 
 A hub holds at most 32 streams. Starts, ends and server problems are in the event log.
 
-## Watching
+## The video wall
+
+**Files > Videos** in the web page plays every live stream at once, for example three drones, two binoculars and a night vision device. Each picture shows its name, device, operator, team, start time, size, frame rate and bitrate.
+
+- **Starts and ends:** the page asks RCH every 3 seconds. A new video appears by itself, and an ended one leaves; the others play on.
+- **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 12 seconds the page connects again, and it keeps trying.
+- **Many videos:** a page of the wall holds 4, 9 or 16 videos. Only the page on screen is fetched and decoded.
+- **Out of sight:** 30 seconds after the browser tab is hidden, all playback ends. It returns with the tab.
+- **Sound:** none.
+
+**Bandwidth:** MediaMTX does not convert video. It receives the sum of all bitrates, and sends that sum again for each open wall. Six streams of 800 kbit/s need 4.8 Mbit/s into MediaMTX and 4.8 Mbit/s for each wall.
+
+## Watching over the API
 
 `POST /Video/Streams/{stream_id}/Playback` with `{"offer": "…"}` takes a WebRTC offer that holds all of its ICE candidates. The answer is `{"session": "…", "answer": "…"}`. `DELETE /Video/Streams/{stream_id}/Playback/{session}` ends it, and so does closing the connection.
 

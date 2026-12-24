@@ -24,6 +24,11 @@
               <span class="tree-label">Images</span>
               <span class="tree-count">{{ filesStore.images.length }}</span>
             </button>
+            <button class="tree-item" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
+              <span class="tree-dot" aria-hidden="true"></span>
+              <span class="tree-label">Videos</span>
+              <span class="tree-count">Live</span>
+            </button>
           </div>
         </aside>
 
@@ -31,7 +36,7 @@
           <div class="panel-header">
             <div>
               <div class="panel-title">{{ activeTabTitle }}</div>
-              <div class="panel-subtitle">Metadata and Actions</div>
+              <div class="panel-subtitle">{{ activeTab === "videos" ? "Live from the field" : "Metadata and Actions" }}</div>
             </div>
             <div class="panel-tabs">
               <button class="panel-tab" :class="{ active: activeTab === 'files' }" type="button" @click="activeTab = 'files'">
@@ -40,10 +45,14 @@
               <button class="panel-tab" :class="{ active: activeTab === 'images' }" type="button" @click="activeTab = 'images'">
                 Images
               </button>
+              <button class="panel-tab" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
+                Videos
+              </button>
             </div>
           </div>
 
-          <LoadingSkeleton v-if="filesStore.loading" />
+          <VideoWall v-if="activeTab === 'videos'" />
+          <LoadingSkeleton v-else-if="filesStore.loading" />
           <div v-else>
             <div v-if="activeTab === 'files'" class="card-grid">
               <div
@@ -114,7 +123,7 @@
             />
           </div>
 
-          <div class="panel-actions">
+          <div v-if="activeTab !== 'videos'" class="panel-actions">
             <BaseButton
               variant="secondary"
               icon-left="upload"
@@ -137,7 +146,7 @@
               Refresh
             </BaseButton>
           </div>
-          <div class="upload-hint">Max upload size: 8 MB per file.</div>
+          <div v-if="activeTab !== 'videos'" class="upload-hint">Max upload size: 8 MB per file.</div>
           <input ref="fileUploadInput" class="hidden-file-input" type="file" @change="handleUploadSelection($event, 'file')" />
           <input
             ref="imageUploadInput"
@@ -172,6 +181,7 @@ import CosmicTopStatus from "../components/cosmic/CosmicTopStatus.vue";
 import BaseModal from "../components/BaseModal.vue";
 import BasePagination from "../components/BasePagination.vue";
 import LoadingSkeleton from "../components/LoadingSkeleton.vue";
+import VideoWall from "../components/video/VideoWall.vue";
 import { getBlob } from "../api/client";
 import { useAttachmentPreviews } from "../composables/useAttachmentPreviews";
 import type { FileEntry } from "../api/types";
@@ -182,7 +192,7 @@ import { formatTimestamp } from "../utils/format";
 
 const filesStore = useFilesStore();
 const toastStore = useToastStore();
-const activeTab = ref<"files" | "images">("files");
+const activeTab = ref<"files" | "images" | "videos">("files");
 const previewOpen = ref(false);
 const previewId = ref("");
 const previewName = ref("");
@@ -210,7 +220,7 @@ const pagedImages = computed(() => {
 const filePageCount = computed(() => Math.max(1, Math.ceil(filesStore.files.length / filesPageSize)));
 const imagePageCount = computed(() => Math.max(1, Math.ceil(filesStore.images.length / imagesPageSize)));
 const totalEntries = computed(() => filesStore.files.length + filesStore.images.length);
-const activeTabTitle = computed(() => (activeTab.value === "files" ? "Files" : "Images"));
+const activeTabTitle = computed(() => ({ files: "Files", images: "Images", videos: "Video Wall" })[activeTab.value]);
 
 const filePath = (id: string) => filesStore.fileRawUrl(id);
 const imagePath = (id: string) => filesStore.imageRawUrl(id);

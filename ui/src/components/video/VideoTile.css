@@ -1,0 +1,114 @@
+.video-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid rgba(55, 242, 255, 0.35);
+  border-radius: 8px;
+  background: #000;
+  color: #e6feff;
+  font-family: "Rajdhani", "Barlow", sans-serif;
+  font-size: 13px;
+}
+
+.video-tile.frozen,
+.video-tile.unplayable {
+  border-color: #ffb35c;
+}
+
+.video-tile.enlarged {
+  grid-column: 1 / -1;
+  order: -1;
+  max-height: 78vh;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.frozen video {
+  opacity: 0.35;
+}
+
+.tile-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: rgba(2, 10, 18, 0.72);
+}
+
+footer.tile-bar {
+  inset: auto 0 0;
+}
+
+.tile-names {
+  flex: 1;
+  min-width: 0;
+}
+
+.tile-names strong,
+.tile-names span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-names strong {
+  font-size: 15px;
+}
+
+.tile-quality {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.tile-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.tile-state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffb35c;
+}
+
+.live .tile-state i {
+  background: #ff4f4f;
+}
+
+.tile-button {
+  padding: 3px 10px;
+  border: 1px solid rgba(55, 242, 255, 0.45);
+  border-radius: 6px;
+  background: rgba(7, 18, 28, 0.8);
+  color: inherit;
+  font-size: 12px;
+}
+
+.tile-button:focus-visible {
+  outline: 2px solid #37f2ff;
+}
+
+.tile-notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 48px 12px 36px;
+  text-align: center;
+}

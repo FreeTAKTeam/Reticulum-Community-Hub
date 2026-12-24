@@ -5,8 +5,8 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use r3akt_profile_rch::teams::is_canonical_team_uid;
-use r3akt_rch_core::VideoStreamRow;
+use r3akt_profile_rch::teams::{canonical_team_color_for_uid, is_canonical_team_uid};
+use r3akt_rch_core::{RchCoreError, RchSqliteStore, VideoStreamRow};
 use r3akt_video::mediamtx::{AccessRequest, USER, publish_url, stream_path};
 use r3akt_video::{
     StreamTracker, VIDEO_VALID_FOR_MINUTES, VideoAnnouncement, VideoStart,
@@ -21,6 +21,8 @@ use crate::sqlite_read_helpers::run_sqlite_read_blocking;
 use crate::{ApiError, AppState, with_required_core_store_write};
 
 const MAX_STREAMS: usize = 32;
+/// What a stream can come from, as the video wall names it.
+const DEVICES: [&str; 4] = ["drone", "binox", "nightVision", "camera"];
 const MAX_ACCESS_REQUEST_BYTES: usize = 16 * 1024;
 
 pub(crate) fn operator_routes() -> Router<AppState> {
@@ -42,6 +44,8 @@ struct NewStream {
     name: String,
     team_uid: String,
     object_id: Option<String>,
+    device: Option<String>,
+    operator_uid: Option<String>,
 }
 
 async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -55,13 +59,18 @@ async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
         .read()
         .map_err(|error| ApiError::Internal(error.to_string()))?
         .clone();
-    let streams = run_sqlite_read_blocking(&state, "video needs the RCH database", |store| {
+    let items = run_sqlite_read_blocking(&state, "video needs the RCH database", |store| {
         store
             .video_streams()
+            .and_then(|streams| {
+                streams
+                    .iter()
+                    .map(|stream| named_stream(store, stream))
+                    .collect::<Result<Vec<_>, _>>()
+            })
             .map_err(|error| ApiError::Internal(error.to_string()))
     })
     .await?;
-    let items: Vec<Value> = streams.iter().map(stream_json).collect();
     Ok(Json(
         json!({"enabled": true, "playback": video.player.is_some(), "server": server, "items": items}),
     ))
@@ -74,6 +83,18 @@ async fn create(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let video = state.video()?;
     let row = new_row(input)?;
+    let (row, mut stream) =
+        run_sqlite_read_blocking(&state, "video needs the RCH database", move |store| {
+            let stream =
+                named_stream(store, &row).map_err(|error| ApiError::Internal(error.to_string()))?;
+            Ok((row, stream))
+        })
+        .await?;
+    if row.operator_uid.is_some() && stream["operatorName"].is_null() {
+        return Err(ApiError::Unprocessable(
+            "operatorUid is not a team member".into(),
+        ));
+    }
     let added = with_required_core_store_write(&state, |store| {
         store.insert_video_stream(&row, MAX_STREAMS)
     })?;
@@ -83,7 +104,6 @@ async fn create(
         )));
     }
     video.changed.notify_one();
-    let mut stream = stream_json(&row);
     stream["publish"] = publish_json(video, &row);
     Ok((StatusCode::CREATED, Json(stream)))
 }
@@ -112,6 +132,14 @@ fn new_row(input: NewStream) -> Result<VideoStreamRow, ApiError> {
     if !is_canonical_team_uid(&input.team_uid) {
         return Err(ApiError::Unprocessable("teamUid is not a team".into()));
     }
+    if let Some(device) = &input.device
+        && !DEVICES.contains(&device.as_str())
+    {
+        return Err(ApiError::Unprocessable(format!(
+            "device must be one of {}",
+            DEVICES.join(", ")
+        )));
+    }
     let object_id = input
         .object_id
         .map(|text| {
@@ -139,9 +167,21 @@ fn new_row(input: NewStream) -> Result<VideoStreamRow, ApiError> {
         name: input.name,
         team_uid: input.team_uid,
         object_id,
+        device: input.device,
+        operator_uid: input.operator_uid,
         created_at,
         tracker: StreamTracker::default(),
     })
+}
+
+fn named_stream(store: &RchSqliteStore, row: &VideoStreamRow) -> Result<Value, RchCoreError> {
+    let operator = match &row.operator_uid {
+        Some(uid) => store.team_member_name(uid)?,
+        None => None,
+    };
+    let mut stream = stream_json(row);
+    stream["operatorName"] = json!(operator);
+    Ok(stream)
 }
 
 fn stream_json(row: &VideoStreamRow) -> Value {
@@ -150,6 +190,9 @@ fn stream_json(row: &VideoStreamRow) -> Value {
         "streamId": hex::encode(row.stream_id),
         "name": row.name,
         "teamUid": row.team_uid,
+        "teamColor": canonical_team_color_for_uid(&row.team_uid),
+        "device": row.device,
+        "operatorUid": row.operator_uid,
         "objectId": row.object_id.map(hex::encode),
         "createdAt": row.created_at,
         "live": live.is_some(),
@@ -209,13 +252,15 @@ pub(crate) fn openapi_streams() -> Value {
                 "properties": {
                     "name": {"type": "string", "description": "1 to 24 bytes of UTF-8"},
                     "teamUid": {"type": "string"},
-                    "objectId": {"type": ["string", "null"], "pattern": "^[0-9a-fA-F]{32}$"}
+                    "objectId": {"type": ["string", "null"], "pattern": "^[0-9a-fA-F]{32}$"},
+                    "device": {"type": ["string", "null"], "enum": ["drone", "binox", "nightVision", "camera", null]},
+                    "operatorUid": {"type": ["string", "null"], "description": "UID of the team member who handles the device"}
                 }
             }}}},
             "responses": {
                 "201": {"description": "The stream with its publish path, user, key and address. The key is shown only here."},
                 "409": {"description": "The hub already holds the most streams it accepts."},
-                "422": {"description": "Invalid name, team or map object."},
+                "422": {"description": "Invalid name, team, map object, device or operator."},
                 "503": {"description": "No video server is configured."}
             }
         }
