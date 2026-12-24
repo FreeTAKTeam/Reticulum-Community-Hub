@@ -1,5 +1,5 @@
 <template>
-  <section ref="wall" class="video-wall" aria-label="Video wall">
+  <section ref="wall" class="video-wall" aria-label="Video wall" @fullscreenchange="onFullScreen">
     <p v-if="error" class="wall-warning" role="status">
       The hub does not answer, so this list may be old: {{ error }}
     </p>
@@ -8,14 +8,19 @@
     </p>
 
     <LoadingSkeleton v-if="!overview && !error" />
-    <p v-else-if="overview && !overview.enabled" class="wall-empty">This hub has no video server.</p>
-    <p v-else-if="overview && !overview.playback" class="wall-empty">
-      Watching is off. Set RCH_VIDEO_WEBRTC_URL on the hub.
-    </p>
+    <WallNotice v-else-if="overview && !overview.enabled" title="No video server">
+      Set RCH_VIDEO_API_URL and RCH_VIDEO_WEBRTC_URL on the hub to connect MediaMTX.
+    </WallNotice>
+    <WallNotice v-else-if="overview && !overview.playback" title="Watching is off">
+      Set RCH_VIDEO_WEBRTC_URL on the hub.
+    </WallNotice>
     <template v-else-if="overview">
       <div class="wall-controls">
-        <span role="status">{{ live.length }} live<template v-if="ended"> · {{ ended }} ended</template></span>
-        <BaseButton v-if="canFillScreen" variant="secondary" size="sm" @click="toggleFullscreen">Full screen</BaseButton>
+        <CosmicBadge role="status" :tone="live.length ? 'success' : 'neutral'">{{ live.length }} live</CosmicBadge>
+        <CosmicBadge v-if="ended" role="status" tone="warning">{{ ended }} ended</CosmicBadge>
+        <BaseButton v-if="canFillScreen" variant="secondary" size="sm" icon-left="fullscreen" @click="toggleFullscreen">
+          {{ fillsScreen ? "Leave full screen" : "Full screen" }}
+        </BaseButton>
       </div>
 
       <div v-if="!resting && shown.length" class="wall-grid" :style="tileSize">
@@ -28,14 +33,14 @@
           @maximize="maximized = maximized ? null : stream"
         />
       </div>
-      <p v-else class="wall-empty">No video is live.</p>
+      <WallNotice v-else title="No video is live">A video shows here as soon as a device starts to send.</WallNotice>
       <template v-if="!maximized">
         <BasePagination v-model:page="page" class="wall-pages" :page-size="PAGE_SIZE" :total="live.length" />
         <div v-if="waiting.length" class="wall-waiting">
           <h3>Not sending now</h3>
           <ul>
-            <li v-for="stream in waiting" :key="stream.streamId">
-              <strong>{{ stream.name }}</strong> {{ videoSource(stream) }}
+            <li v-for="stream in waiting" :key="stream.streamId" class="cui-chip">
+              {{ stream.name }}<template v-if="stream.operatorName"> · {{ stream.operatorName }}</template>
             </li>
           </ul>
         </div>
@@ -49,11 +54,12 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import BaseButton from "../BaseButton.vue";
 import BasePagination from "../BasePagination.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import CosmicBadge from "../cosmic/CosmicBadge.vue";
 import type { VideoStream } from "../../api/video";
 import { useTileSize } from "../../composables/useTileSize";
 import { useVideoWall } from "../../composables/useVideoWall";
 import VideoTile from "./VideoTile.vue";
-import { videoSource } from "./video-labels";
+import WallNotice from "./WallNotice.vue";
 
 // Only the videos of the current page are fetched and decoded.
 const PAGE_SIZE = 9;
@@ -97,6 +103,8 @@ watch(maximized, (stream) => {
 onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
 
 const canFillScreen = document.fullscreenEnabled === true;
+const fillsScreen = ref(false);
+const onFullScreen = () => { fillsScreen.value = document.fullscreenElement === wall.value; };
 const toggleFullscreen = async () => {
   try {
     if (document.fullscreenElement) { await document.exitFullscreen(); }

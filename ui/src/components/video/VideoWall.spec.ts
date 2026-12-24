@@ -55,7 +55,7 @@ it("follows streams that start and end without touching the others", async () =>
   await mount();
   expect(shown()).toEqual(["Video 1", "Video 2"]);
   expect(host.textContent).toContain("2 live");
-  expect(host.querySelector(".wall-waiting")?.textContent).toContain("Video 3 Binoculars · Ana · Yellow team");
+  expect(host.querySelector(".wall-waiting")?.textContent).toContain("Video 3 · Ana");
 
   vi.mocked(videoOverview).mockResolvedValue(answer([stream(1, false), stream(2), stream(3)]));
   await pass(3000);
@@ -143,7 +143,7 @@ it("rests 30 seconds after the page is hidden and returns with it", async () => 
 it("says why nothing can be watched, and stops asking a hub without video", async () => {
   vi.mocked(videoOverview).mockResolvedValue(answer([], { enabled: false, playback: false }));
   await mount();
-  expect(host.textContent).toContain("This hub has no video server.");
+  expect(host.textContent).toContain("No video server");
   await pass(60000);
   expect(videoOverview).toHaveBeenCalledTimes(1);
   app?.unmount();

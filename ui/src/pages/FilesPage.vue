@@ -38,17 +38,7 @@
               <div class="panel-title">{{ activeTabTitle }}</div>
               <div class="panel-subtitle">{{ activeTab === "videos" ? "Live from the field" : "Metadata and Actions" }}</div>
             </div>
-            <div class="panel-tabs">
-              <button class="panel-tab" :class="{ active: activeTab === 'files' }" type="button" @click="activeTab = 'files'">
-                Files
-              </button>
-              <button class="panel-tab" :class="{ active: activeTab === 'images' }" type="button" @click="activeTab = 'images'">
-                Images
-              </button>
-              <button class="panel-tab" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
-                Videos
-              </button>
-            </div>
+            <CosmicTabs v-model="activeTab" :options="TABS" aria-label="Kinds of files" />
           </div>
 
           <VideoWall v-if="activeTab === 'videos'" />
@@ -177,6 +167,7 @@
 import { computed, onMounted, watch } from "vue";
 import { ref } from "vue";
 import BaseButton from "../components/BaseButton.vue";
+import CosmicTabs from "../components/cosmic/CosmicTabs.vue";
 import CosmicTopStatus from "../components/cosmic/CosmicTopStatus.vue";
 import BaseModal from "../components/BaseModal.vue";
 import BasePagination from "../components/BasePagination.vue";
@@ -192,6 +183,11 @@ import { formatTimestamp } from "../utils/format";
 
 const filesStore = useFilesStore();
 const toastStore = useToastStore();
+const TABS = [
+  { label: "Files", value: "files" },
+  { label: "Images", value: "images" },
+  { label: "Videos", value: "videos" }
+];
 const activeTab = ref<"files" | "images" | "videos">("files");
 const previewOpen = ref(false);
 const previewId = ref("");

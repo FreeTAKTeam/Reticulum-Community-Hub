@@ -66,10 +66,10 @@ A hub holds at most 32 streams. Starts, ends and server problems are in the even
 
 ## The video wall
 
-**Files > Videos** in the web page plays every live stream at once, for example three drones, two binoculars and a night vision device. Each picture shows its name, device, operator, team, start time, size, frame rate and bitrate.
+**Files > Videos** in the web page plays every live stream at once, for example three drones, two binoculars and a night vision device. A bar below each picture names it, its device, operator and team, and says in a word whether it is live. It never covers the picture, because binoculars and night vision draw their own data there. Where there is room, as with a single or a maximized video, the bar adds the start time, size, frame rate and bitrate.
 
 - **Starts and ends:** the page asks RCH every 3 seconds. A new video appears by itself, and an ended one leaves; the others play on.
-- **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 6 seconds the page connects again, and it keeps trying.
+- **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 6 seconds the page connects again, and it keeps trying. Only a video with a problem gets an orange or red edge.
 - **Layout:** the wall gives one to nine videos the largest equal size that fits the window. From the tenth on there is a second page, and only the page on screen is fetched and decoded.
 - **One video:** **Maximize**, or a double click on the picture, gives it the whole wall. **Back to all** or Escape returns. The others stay connected meanwhile, so they are back at once. When the maximized video ends, the wall returns by itself.
 - **Out of sight:** 30 seconds after the browser tab is hidden, all playback ends. It returns with the tab.

@@ -77,7 +77,7 @@ test("the wall plays what MediaMTX has, from one video to nine", async ({ page }
   test.setTimeout(240000);
   const calls = { started: 0, ended: 0 };
   await openWall(page, calls);
-  await expect(wallOf(page).getByText("No video is live.")).toBeVisible();
+  await expect(wallOf(page).getByText("No video is live")).toBeVisible();
   let sending = 0;
   for (const count of [1, 2, 3, 5]) {
     for (; sending < count; sending += 1) { await server.send(page, String(sending), streams[sending][1]); }
@@ -108,7 +108,8 @@ test("the wall plays what MediaMTX has, from one video to nine", async ({ page }
   await test.step("a maximized video that ends gives way to the others", async () => {
     await tile(page, "Drone 1").getByRole("button", { name: "Maximize" }).click();
     await server.drop(page, "0");
-    await expect(wallOf(page).getByText("4 live · Drone 1 ended")).toBeVisible({ timeout: 30000 });
+    await expect(wallOf(page).getByText("Drone 1 ended")).toBeVisible({ timeout: 30000 });
+    await expect(wallOf(page).getByText("4 live")).toBeVisible();
     await expectPlaying(page, 4);
     expect(calls.started).toBe(5);
   });
