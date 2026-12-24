@@ -593,6 +593,43 @@ async fn removing_a_live_stream_tells_the_team() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_wall_learns_who_sends_a_video_and_with_what() {
+    let setup = Setup::new().await;
+    let create = |device: &str, operator: &str| {
+        let mut body = new_stream().expect("body");
+        body["device"] = json!(device);
+        body["operatorUid"] = json!(operator);
+        setup.call(Method::POST, "/Video/Streams", Some(body))
+    };
+    let member = format!("member-{PHONE}");
+    let (status, created) = create("binox", &member).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["operatorName"], PHONE);
+    for (device, operator) in [("binox", "nobody"), ("toaster", member.as_str())] {
+        let (status, _) = create(device, operator).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    // Both details may be left out.
+    setup
+        .call(Method::POST, "/Video/Streams", new_stream())
+        .await;
+
+    let (_, list) = setup.call(Method::GET, "/Video/Streams", None).await;
+    let items = list["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2);
+    let named = items
+        .iter()
+        .find(|item| item["streamId"] == created["streamId"])
+        .expect("named");
+    assert_eq!(named["device"], "binox");
+    assert_eq!(named["operatorUid"], member);
+    assert_eq!(named["operatorName"], PHONE);
+    assert!(named["teamColor"].is_string());
+    let plain = items.iter().find(|item| *item != named).expect("plain");
+    assert!(plain["device"].is_null() && plain["operatorName"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_live_stream_can_be_watched_through_the_hub() {
     let setup = Setup::new().await;
     let (_, stream) = setup

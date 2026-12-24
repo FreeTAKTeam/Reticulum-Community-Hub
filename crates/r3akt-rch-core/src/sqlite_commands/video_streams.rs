@@ -1,5 +1,8 @@
 //! Registered R3V/1 streams, each with its publish key and last announced state.
-use super::super::{Connection, sqlite_read_u64, sqlite_u64};
+use super::super::{
+    Connection, TeamMemberRecord, decode_msgpack, sqlite_read_u64, sqlite_table_has_column,
+    sqlite_u64,
+};
 use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
 use r3akt_video::{LiveStream, StreamDetails, StreamTracker};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior};
@@ -15,8 +18,18 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
             created_at INTEGER NOT NULL,
             revision INTEGER NOT NULL,
             started_at INTEGER,
-            absent_since INTEGER);",
+            absent_since INTEGER,
+            device TEXT,
+            operator_uid TEXT);",
     )?;
+    // Databases from before the video wall lack these two.
+    for column in ["device", "operator_uid"] {
+        if !sqlite_table_has_column(connection, "rch_video_streams", column)? {
+            connection.execute_batch(&format!(
+                "ALTER TABLE rch_video_streams ADD COLUMN {column} TEXT"
+            ))?;
+        }
+    }
     Ok(())
 }
 
@@ -28,6 +41,10 @@ pub struct VideoStreamRow {
     pub name: String,
     pub team_uid: String,
     pub object_id: Option<[u8; 16]>,
+    /// What sends it, for example a drone. Shown on the video wall only.
+    pub device: Option<String>,
+    /// The team member who handles the device.
+    pub operator_uid: Option<String>,
     pub created_at: u64,
     pub tracker: StreamTracker,
 }
@@ -43,8 +60,7 @@ impl VideoStreamRow {
     }
 }
 
-const COLUMNS: &str =
-    "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since";
+const COLUMNS: &str = "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since,device,operator_uid";
 
 fn read_optional_u64(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64>> {
     match row.get_ref(index)? {
@@ -62,6 +78,8 @@ fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
         team_uid: row.get(3)?,
         object_id: row.get(4)?,
         created_at: sqlite_read_u64(row, 5)?,
+        device: row.get(9)?,
+        operator_uid: row.get(10)?,
         tracker: StreamTracker {
             revision: row.get(6)?,
             live: read_optional_u64(row, 7)?.map(|started_at| LiveStream {
@@ -108,7 +126,7 @@ impl RchSqliteStore {
             return Ok(false);
         }
         transaction.execute(
-            "INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,object_id,created_at,revision) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            "INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,object_id,created_at,revision,device,operator_uid) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
             params![
                 row.stream_id,
                 row.publish_key,
@@ -116,11 +134,28 @@ impl RchSqliteStore {
                 row.team_uid,
                 row.object_id,
                 sqlite_u64(row.created_at)?,
-                row.tracker.revision
+                row.tracker.revision,
+                row.device,
+                row.operator_uid
             ],
         )?;
         transaction.commit()?;
         Ok(true)
+    }
+
+    /// The name to show for a stream's operator; none for someone unknown.
+    pub fn team_member_name(&self, uid: &str) -> Result<Option<String>, RchCoreError> {
+        let payload: Option<Vec<u8>> = self
+            .connection
+            .prepare_cached("SELECT payload FROM rch_team_members WHERE uid=?1")?
+            .query_row([uid], |row| row.get(0))
+            .optional()?;
+        let Some(payload) = payload else {
+            return Ok(None);
+        };
+        let member: TeamMemberRecord = decode_msgpack(&payload)?;
+        let callsign = member.callsign.filter(|name| !name.trim().is_empty());
+        Ok(Some(callsign.unwrap_or(member.display_name)))
     }
 }
 
@@ -196,6 +231,8 @@ mod tests {
             team_uid: "team".into(),
             object_id: (id == 1).then_some([9; 16]),
             created_at: u64::from(id),
+            device: (id == 1).then(|| "drone".into()),
+            operator_uid: (id == 1).then(|| "member".into()),
             tracker: StreamTracker::default(),
         }
     }
@@ -218,6 +255,23 @@ mod tests {
         assert!(unit.delete_video_stream(&[2; 8]).expect("again").is_none());
         unit.commit().expect("commit");
         assert!(store.video_stream(&[2; 8]).expect("get").is_none());
+    }
+
+    #[test]
+    fn a_database_from_before_the_wall_keeps_its_streams() {
+        let connection = Connection::open_in_memory().expect("memory");
+        initialize(&connection).expect("new");
+        connection
+            .execute_batch(
+                "ALTER TABLE rch_video_streams DROP COLUMN device;
+                 ALTER TABLE rch_video_streams DROP COLUMN operator_uid;
+                 INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,created_at,revision)
+                 VALUES(X'0202020202020202','key-2','Drone 1','team',2,0);",
+            )
+            .expect("old");
+        let store = RchSqliteStore::from_connection(connection).expect("store");
+        assert!(store.video_streams().expect("list") == [row(2)]);
+        assert_eq!(store.team_member_name("member").expect("name"), None);
     }
 
     #[test]
