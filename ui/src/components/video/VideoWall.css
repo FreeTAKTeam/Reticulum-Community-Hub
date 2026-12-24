@@ -25,6 +25,7 @@
 
 .wall-heading {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cui-space-3) var(--cui-space-7);

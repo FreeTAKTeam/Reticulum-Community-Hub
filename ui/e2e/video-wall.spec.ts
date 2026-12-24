@@ -122,10 +122,11 @@ test("the wall plays what MediaMTX has, from one video to nine", async ({ page }
     await page.waitForTimeout(1000);
     const tiles = await page.locator(".video-tile").evaluateAll((elements) => elements.map((element) => {
       const { left, right } = element.getBoundingClientRect();
-      return { left, inside: right <= window.innerWidth };
+      return { left, right, inside: right <= window.innerWidth };
     }));
-    expect(tiles).toEqual(Array(4).fill({ left: tiles[0].left, inside: true }));
     await page.screenshot({ path: info.outputPath("wall-phone.png") });
+    expect(tiles).toEqual(Array(4).fill({ ...tiles[0], inside: true }));
+    console.log("phone", tiles[0]);
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.getByRole("button", { name: "Expand navigation" }).click();
   });
