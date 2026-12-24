@@ -96,6 +96,19 @@ jobs:
           bash ../../LXMF-rs/tools/scripts/ci-ubuntu-apt-mirror.sh
           npx --no-install playwright install --with-deps chromium
 
+      - name: Get the MediaMTX release for the video wall test
+        if: matrix.check == 'test:e2e'
+        env:
+          MEDIAMTX_VERSION: v1.23.0
+          MEDIAMTX_SHA256: cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc
+        run: |
+          mkdir -p "$RUNNER_TEMP/mediamtx" && cd "$RUNNER_TEMP/mediamtx"
+          curl --fail --silent --show-error --location --retry 3 --output mediamtx.tar.gz \
+            "https://github.com/bluenviron/mediamtx/releases/download/$MEDIAMTX_VERSION/mediamtx_${MEDIAMTX_VERSION}_linux_amd64.tar.gz"
+          echo "$MEDIAMTX_SHA256  mediamtx.tar.gz" | sha256sum --check
+          tar -xzf mediamtx.tar.gz mediamtx
+          echo "MEDIAMTX=$PWD/mediamtx" >> "$GITHUB_ENV"
+
       - name: Run independent UI check
         working-directory: rch
         env:

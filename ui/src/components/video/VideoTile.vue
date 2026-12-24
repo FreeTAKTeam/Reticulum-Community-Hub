@@ -1,14 +1,21 @@
 <template>
-  <article class="video-tile" :class="[state, { enlarged }]" :aria-label="`Video ${stream.name}`">
-    <video ref="screen" autoplay muted playsinline :aria-label="`Live picture of ${stream.name}`"></video>
+  <article class="video-tile" :class="state" :aria-label="`Video ${stream.name}`">
+    <video
+      ref="screen"
+      autoplay
+      muted
+      playsinline
+      :aria-label="`Live picture of ${stream.name}`"
+      @dblclick="emit('maximize')"
+    ></video>
 
     <header class="tile-bar">
       <div class="tile-names">
         <strong>{{ stream.name }}</strong>
         <span>{{ videoSource(stream) }}</span>
       </div>
-      <button type="button" class="tile-button" :aria-pressed="enlarged" @click="emit('enlarge')">
-        {{ enlarged ? "Shrink" : "Enlarge" }}
+      <button type="button" class="tile-button" @click="emit('maximize')">
+        {{ maximized ? "Back to all" : "Maximize" }}
       </button>
     </header>
 
@@ -34,8 +41,8 @@ import type { VideoStream } from "../../api/video";
 import { useVideoPlayback } from "../../composables/useVideoPlayback";
 import { bitrate, videoSource } from "./video-labels";
 
-const props = defineProps<{ stream: VideoStream; enlarged: boolean }>();
-const emit = defineEmits<{ (event: "enlarge"): void }>();
+const props = defineProps<{ stream: VideoStream; maximized: boolean }>();
+const emit = defineEmits<{ (event: "maximize"): void }>();
 
 // The wall keys each tile by its stream, so the ID never changes here.
 const { media, state, message, quality, retry } = useVideoPlayback(props.stream.streamId);

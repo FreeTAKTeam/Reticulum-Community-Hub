@@ -1,125 +1,125 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { VideoServer, type Scene } from "./fixtures/video-server";
 
-// The page plays the video server too: a second WebRTC peer sends a drawn picture.
-// Its addresses must stay readable, because no mDNS responder runs in CI.
-test.use({
-  launchOptions: { args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] },
-  viewport: { width: 1600, height: 1000 }
-});
+// Chrome and not Playwright's Chromium, which has no H.264.
+test.use({ channel: "chrome", viewport: { width: 1600, height: 1000 } });
+test.skip(!process.env.MEDIAMTX, "Set MEDIAMTX to a MediaMTX 1.23 program");
 
-type Scene = "drone" | "binox" | "nightVision";
-const scenes: [string, Scene, string, string][] = [
+const streams: [string, Scene, string, string][] = [
   ["Drone 1", "drone", "Ana", "YELLOW"],
-  ["Drone 2", "drone", "Marc", "RED"],
   ["Binox north", "binox", "Lena", "YELLOW"],
+  ["Night watch", "nightVision", "Sofia", "RED"],
+  ["Drone 2", "drone", "Marc", "RED"],
   ["Binox ridge", "binox", "Tom", "DARK_BLUE"],
-  ["Night watch 1", "nightVision", "Sofia", "RED"],
-  ["Night watch 2", "nightVision", "Paul", "DARK_BLUE"]
+  ["Drone 3", "drone", "Ivo", "DARK_BLUE"],
+  ["Night gate", "nightVision", "Paul", "RED"],
+  ["Drone 4", "drone", "Mia", "YELLOW"],
+  ["Binox west", "binox", "Noor", "DARK_BLUE"]
 ];
 
-const send = (page: Page, session: string, scene: Scene, offer: string): Promise<string> =>
-  page.evaluate(async ({ session, scene, offer }) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 640; canvas.height = 360;
-    const context = canvas.getContext("2d");
-    if (!context) { throw new Error("No canvas"); }
-    const [far, near, mark] = {
-      drone: ["#7d9a62", "#4d6b3c", "#e8e2cf"], binox: ["#20242c", "#4a505c", "#fff3d6"], nightVision: ["#04260d", "#0c5a22", "#a9ffb8"]
-    }[scene];
-    let step = Number(session.split("-")[1]) * 157;
-    const draw = () => {
-      step += 1;
-      context.fillStyle = far; context.fillRect(0, 0, 640, 360);
-      context.fillStyle = near;
-      for (let hill = 0; hill < 7; hill += 1) {
-        context.beginPath();
-        context.ellipse(((hill * 130 + step) % 900) - 120, 330 - hill % 3 * 45, 120, 60 + hill * 6, 0, 0, Math.PI * 2);
-        context.fill();
-      }
-      context.fillStyle = mark; context.fillRect(300 + Math.sin(step / 20) * 80, 205, 14, 30);
-      context.strokeStyle = mark; context.strokeRect(270, 150, 100, 100);
-    };
-    draw();
-    const timer = window.setInterval(draw, 66);
-    const peer = new RTCPeerConnection();
-    const stream = canvas.captureStream(15);
-    stream.getTracks().forEach((track) => peer.addTrack(track, stream));
-    await peer.setRemoteDescription({ type: "offer", sdp: offer });
-    await peer.setLocalDescription(await peer.createAnswer());
-    if (peer.iceGatheringState !== "complete") {
-      await new Promise<void>((resolve) => {
-        peer.addEventListener("icegatheringstatechange", () => { if (peer.iceGatheringState === "complete") { resolve(); } });
-      });
-    }
-    const senders = (Reflect.get(window, "senders") ?? new Map()) as Map<string, () => void>;
-    senders.set(session, () => { window.clearInterval(timer); peer.close(); });
-    Reflect.set(window, "senders", senders);
-    return peer.localDescription?.sdp ?? "";
-  }, { session, scene, offer });
+const server = new VideoServer();
+test.beforeAll(async () => { await server.start(process.env.MEDIAMTX ?? ""); });
+test.afterAll(() => { server.stop(); });
 
-test("the video wall plays six videos at once and follows starts and ends", async ({ page }, info) => {
-  const live = new Set(scenes.slice(0, 5).map(([name]) => name));
-  const ended: string[] = [];
-  let sessions = 0;
+/** Stands in for the hub: it lists what MediaMTX has and passes offers on. */
+const openWall = async (page: Page, calls: { started: number; ended: number }) => {
   await page.route("**/*", async (route) => {
-    const url = new URL(route.request().url());
-    const [, area, , id, action, session] = url.pathname.split("/");
-    if (url.pathname === "/api/v1/app/info") { await route.fulfill({ json: { name: "Video fixture", version: "test" } }); }
-    else if (url.pathname === "/api/r3akt/setup/status") { await route.fulfill({ json: { setup_required: false } }); }
-    else if (url.pathname === "/Status") { await route.fulfill({ json: { status: "ok" } }); }
-    else if (url.pathname === "/File" || url.pathname === "/Image") { await route.fulfill({ json: [] }); }
-    else if (area === "Video" && action === "Playback" && route.request().method() === "POST") {
-      const scene = scenes[Number(id)];
-      const name = `session-${sessions += 1}`;
-      const { offer } = route.request().postDataJSON() as { offer: string };
-      await route.fulfill({ status: 201, json: { session: name, answer: await send(page, name, scene[1], offer) } });
-    } else if (area === "Video" && action === "Playback") {
-      ended.push(session);
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const [, area, , id, action, session] = pathname.split("/");
+    if (pathname === "/api/v1/app/info") { await route.fulfill({ json: { name: "Video fixture", version: "test" } }); }
+    else if (pathname === "/api/r3akt/setup/status") { await route.fulfill({ json: { setup_required: false } }); }
+    else if (pathname === "/Status") { await route.fulfill({ json: { status: "ok" } }); }
+    else if (pathname === "/File" || pathname === "/Image") { await route.fulfill({ json: [] }); }
+    else if (area === "Video" && action && request.method() === "POST") {
+      const response = await server.play(id, (request.postDataJSON() as { offer: string }).offer);
+      const answer = await response.text();
+      if (response.status !== 201) { await route.fulfill({ status: response.status === 404 ? 409 : 422, json: { detail: answer } }); return; }
+      calls.started += 1;
+      await route.fulfill({ status: 201, json: { session: response.headers.get("location")?.split("/").pop(), answer } });
+    } else if (area === "Video" && action) {
+      calls.ended += 1;
+      await server.end(id, session);
       await route.fulfill({ status: 204 });
     } else if (area === "Video") {
+      const live = await server.live();
       await route.fulfill({ json: {
         enabled: true, playback: true, server: { reachable: true },
-        items: scenes.map(([name, device, operatorName, teamColor], index) => ({
-          streamId: String(index), name, device, operatorName, teamColor, live: live.has(name), startedAt: 1798081951
+        items: streams.map(([name, device, operatorName, teamColor], index) => ({
+          streamId: String(index), name, device, operatorName, teamColor, live: live.has(String(index)), startedAt: 1798081951
         }))
       } });
     } else { await route.fallback(); }
   });
-
   await page.goto("/files");
   await page.getByRole("combobox", { name: "Auth Mode" }).selectOption("none");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(/\/files$/);
   await page.getByRole("button", { name: "Videos", exact: true }).first().click();
+};
 
-  const wall = page.getByRole("region", { name: "Video wall" });
-  const tiles = wall.getByRole("article");
-  const playing = () => wall.locator("video").evaluateAll((videos) =>
-    videos.filter((video) => (video as HTMLVideoElement).videoWidth > 0 && (video as HTMLVideoElement).currentTime > 0).length);
-  await expect(tiles).toHaveCount(5);
-  await expect(wall.getByText("Not sending now")).toBeVisible();
-  await expect.poll(playing, { timeout: 20000 }).toBe(5);
+const wallOf = (page: Page) => page.getByRole("region", { name: "Video wall" });
+const tile = (page: Page, name: string) => wallOf(page).getByRole("article", { name: `Video ${name}`, exact: true });
+/** Every tile shows new pictures now, by its own measure. */
+const expectPlaying = async (page: Page, count: number) => {
+  await expect(wallOf(page).getByText("Live", { exact: true })).toHaveCount(count, { timeout: 30000 });
+  await expect(wallOf(page).getByText(/ [1-9]\d* fps/)).toHaveCount(count, { timeout: 30000 });
+};
+const picture = async (page: Page, info: TestInfo, name: string) => {
+  await page.screenshot({ path: info.outputPath(`${name}.png`) });
+  const overflow = await page.evaluate(() => [...document.querySelectorAll(".video-tile")]
+    .some((element) => element.getBoundingClientRect().bottom > window.innerHeight));
+  expect(overflow, `${name} fits the window`).toBe(false);
+  console.log(name, await wallOf(page).getByText(/fps/).allInnerTexts());
+};
 
-  live.add("Night watch 2");
-  await expect(tiles).toHaveCount(6);
-  await expect.poll(playing, { timeout: 20000 }).toBe(6);
-  await expect(wall.getByText("Live", { exact: true })).toHaveCount(6, { timeout: 20000 });
-  await expect(wall.getByText(/fps/)).toHaveCount(6, { timeout: 20000 });
-  await page.screenshot({ path: info.outputPath("video-wall.png"), fullPage: true });
+test("the wall plays what MediaMTX has, from one video to nine", async ({ page }, info) => {
+  test.setTimeout(240000);
+  const calls = { started: 0, ended: 0 };
+  await openWall(page, calls);
+  await expect(wallOf(page).getByText("No video is live.")).toBeVisible();
+  let sending = 0;
+  for (const count of [1, 2, 3, 5]) {
+    for (; sending < count; sending += 1) { await server.send(page, String(sending), streams[sending][1]); }
+    await expectPlaying(page, count);
+    await picture(page, info, `wall-${count}`);
+  }
+  // Nobody was connected twice while others came.
+  expect(calls).toEqual({ started: 5, ended: 0 });
 
-  // An ended video leaves; the others play on over the same connections.
-  const before = sessions;
-  live.delete("Drone 2");
-  await expect(tiles).toHaveCount(5);
-  await expect.poll(() => ended.length).toBe(1);
-  await expect.poll(playing).toBe(5);
-  expect(sessions).toBe(before);
+  await test.step("one video is maximized and put back without a new connection", async () => {
+    const binox = tile(page, "Binox north");
+    await binox.getByRole("button", { name: "Maximize" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(tile(page, "Drone 1")).toBeHidden();
+    await expect(binox.getByText("Binoculars · Lena · Yellow team")).toBeVisible();
+    await page.waitForTimeout(4000);
+    await expect(binox.getByText("Live", { exact: true })).toBeVisible();
+    await picture(page, info, "wall-maximized");
+    await page.keyboard.press("Escape");
+    await expect(tile(page, "Drone 1")).toBeVisible();
+    await expect(wallOf(page).getByText("Live", { exact: true })).toHaveCount(5);
+    await binox.locator("video").dblclick();
+    await expect(tile(page, "Drone 1")).toBeHidden();
+    await binox.getByRole("button", { name: "Back to all" }).click();
+    expect(calls).toEqual({ started: 5, ended: 0 });
+  });
 
-  await tiles.first().getByRole("button", { name: "Enlarge" }).click();
-  await expect(tiles.first().getByRole("button", { name: "Shrink" })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("video-wall-enlarged.png"), fullPage: true });
+  await test.step("a maximized video that ends gives way to the others", async () => {
+    await tile(page, "Drone 1").getByRole("button", { name: "Maximize" }).click();
+    await server.drop(page, "0");
+    await expect(wallOf(page).getByText("4 live · Drone 1 ended")).toBeVisible({ timeout: 30000 });
+    await expectPlaying(page, 4);
+    expect(calls.started).toBe(5);
+  });
 
-  // Leaving the wall ends every playback.
+  await test.step("it comes back, and nine play together", async () => {
+    await server.send(page, "0", "drone");
+    for (; sending < 9; sending += 1) { await server.send(page, String(sending), streams[sending][1]); }
+    await expectPlaying(page, 9);
+    await picture(page, info, "wall-9");
+  });
+
   await page.getByRole("button", { name: "Images", exact: true }).first().click();
-  await expect.poll(() => ended.length).toBe(sessions);
+  await expect.poll(() => calls.ended).toBe(calls.started);
 });

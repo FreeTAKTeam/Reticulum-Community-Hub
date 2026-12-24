@@ -1,7 +1,6 @@
 .video-tile {
   position: relative;
-  min-width: 0;
-  min-height: 0;
+  width: var(--tile, 100%);
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border: 1px solid rgba(55, 242, 255, 0.35);
@@ -15,12 +14,6 @@
 .video-tile.frozen,
 .video-tile.unplayable {
   border-color: #ffb35c;
-}
-
-.video-tile.enlarged {
-  grid-column: 1 / -1;
-  order: -1;
-  max-height: 78vh;
 }
 
 video {
@@ -89,7 +82,8 @@ footer.tile-bar {
 }
 
 .tile-button {
-  padding: 3px 10px;
+  min-height: 36px;
+  padding: 3px 12px;
   border: 1px solid rgba(55, 242, 255, 0.45);
   border-radius: 6px;
   background: rgba(7, 18, 28, 0.8);

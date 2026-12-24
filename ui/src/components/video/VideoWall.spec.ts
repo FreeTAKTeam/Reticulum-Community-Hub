@@ -7,12 +7,13 @@ import VideoWall from "./VideoWall.vue";
 const tiles = vi.hoisted(() => ({ opened: [] as string[], closed: [] as string[] }));
 vi.mock("../../api/video", () => ({ videoOverview: vi.fn() }));
 vi.mock("./VideoTile.vue", () => ({ default: defineComponent({
-  props: { stream: { type: Object, required: true }, enlarged: Boolean },
-  setup(props) {
+  props: { stream: { type: Object, required: true }, maximized: Boolean },
+  emits: ["maximize"],
+  setup(props, { emit }) {
     const { name } = props.stream as VideoStream;
     tiles.opened.push(name);
     onBeforeUnmount(() => { tiles.closed.push(name); });
-    return () => h("article", name);
+    return () => h("article", { onClick: () => emit("maximize") }, name);
   }
 }) }));
 
@@ -30,7 +31,9 @@ const mount = async () => {
   app.mount(host);
   await pass(0);
 };
-const shown = () => [...host.querySelectorAll("article")].map((tile) => tile.textContent);
+const shown = () => [...host.querySelectorAll("article")]
+  .filter((tile) => tile.style.display !== "none").map((tile) => tile.textContent);
+const click = async (index: number) => { host.querySelectorAll("article")[index].click(); await pass(0); };
 const setHidden = (hidden: boolean) => {
   vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
   document.dispatchEvent(new Event("visibilitychange"));
@@ -72,6 +75,44 @@ it("plays only the videos of one page", async () => {
   vi.mocked(videoOverview).mockResolvedValue(answer([stream(1)]));
   await pass(3000);
   expect(shown()).toEqual(["Video 1"]);
+});
+
+it("maximizes one video and keeps the others connected behind it", async () => {
+  vi.mocked(videoOverview).mockResolvedValue(answer([stream(1), stream(2), stream(3)]));
+  await mount();
+  await click(1);
+  expect(shown()).toEqual(["Video 2"]);
+  await pass(6000);
+  await click(1);
+  expect(shown()).toEqual(["Video 1", "Video 2", "Video 3"]);
+  await click(0);
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  await pass(0);
+  expect(shown()).toHaveLength(3);
+  expect(tiles).toEqual({ opened: ["Video 1", "Video 2", "Video 3"], closed: [] });
+});
+
+it("returns to all videos when the maximized one ends", async () => {
+  vi.mocked(videoOverview).mockResolvedValue(answer([stream(1), stream(2)]));
+  await mount();
+  await click(0);
+  vi.mocked(videoOverview).mockResolvedValue(answer([stream(1, false), stream(2)]));
+  await pass(3000);
+  expect(shown()).toEqual(["Video 2"]);
+  expect(host.textContent).toContain("Video 1 ended");
+  expect(tiles.closed).toEqual(["Video 1"]);
+});
+
+it("follows the maximized video to another page", async () => {
+  vi.mocked(videoOverview).mockResolvedValue(answer(Array.from({ length: 10 }, (_, i) => stream(i))));
+  await mount();
+  [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Next"))?.click();
+  await pass(0);
+  await click(0);
+  vi.mocked(videoOverview).mockResolvedValue(answer(Array.from({ length: 9 }, (_, i) => stream(i + 1))));
+  await pass(3000);
+  expect(shown()).toEqual(["Video 9"]);
+  expect(tiles.opened.filter((name) => name === "Video 9")).toHaveLength(1);
 });
 
 it("keeps the videos when the hub stops answering", async () => {

@@ -3,8 +3,8 @@
     <div class="registry-shell">
       <CosmicTopStatus title="File Registry" />
 
-      <div class="registry-grid">
-        <aside class="panel registry-tree">
+      <div class="registry-grid" :class="{ 'registry-grid-full': activeTab === 'videos' }">
+        <aside v-if="activeTab !== 'videos'" class="panel registry-tree">
           <div class="panel-header">
             <div>
               <div class="panel-title">Asset Library</div>
@@ -24,7 +24,7 @@
               <span class="tree-label">Images</span>
               <span class="tree-count">{{ filesStore.images.length }}</span>
             </button>
-            <button class="tree-item" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
+            <button class="tree-item" type="button" @click="activeTab = 'videos'">
               <span class="tree-dot" aria-hidden="true"></span>
               <span class="tree-label">Videos</span>
               <span class="tree-count">Live</span>

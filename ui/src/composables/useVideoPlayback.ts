@@ -12,7 +12,9 @@ interface Sample { at: number; frames: number; bytes: number; width: number; hei
 
 const CHECK_MS = 2000;
 const FROZEN_CHECKS = 2;
-const LOST_CHECKS = 6;
+const LOST_CHECKS = 3;
+/** The first picture can take as long as the sender's pause between key frames. */
+const FIRST_PICTURE_CHECKS = 6;
 const GATHERING_MS = 2000;
 const MAX_RETRY_MS = 15000;
 
@@ -105,7 +107,7 @@ export const useVideoPlayback = (streamId: string) => {
       return;
     }
     idleChecks += 1;
-    if (idleChecks >= LOST_CHECKS) { lose("No picture arrives"); }
+    if (idleChecks >= (last ? LOST_CHECKS : FIRST_PICTURE_CHECKS)) { lose("No picture arrives"); }
     else if (state.value === "live" && idleChecks >= FROZEN_CHECKS) { state.value = "frozen"; }
   };
 

@@ -17,23 +17,16 @@
   margin-bottom: 12px;
 }
 
-.wall-controls label {
-  margin-left: auto;
-}
-
-.wall-controls select {
-  margin-left: 6px;
-  padding: 3px 8px;
-  border: 1px solid rgba(55, 242, 255, 0.45);
-  border-radius: 6px;
-  background: #07121c;
-  color: inherit;
+.wall-controls span {
+  margin-right: auto;
 }
 
 .wall-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
+  margin: 0 auto;
 }
 
 .wall-pages {
@@ -69,10 +62,4 @@
   padding: 4px 10px;
   border: 1px solid rgba(55, 242, 255, 0.25);
   border-radius: 6px;
-}
-
-@media (max-width: 720px) {
-  .wall-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

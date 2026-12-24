@@ -32,6 +32,7 @@ webrtc: yes
 srt: no
 hls: no
 rtsp: no
+moq: no
 
 paths: {}
 ```
@@ -68,12 +69,22 @@ A hub holds at most 32 streams. Starts, ends and server problems are in the even
 **Files > Videos** in the web page plays every live stream at once, for example three drones, two binoculars and a night vision device. Each picture shows its name, device, operator, team, start time, size, frame rate and bitrate.
 
 - **Starts and ends:** the page asks RCH every 3 seconds. A new video appears by itself, and an ended one leaves; the others play on.
-- **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 12 seconds the page connects again, and it keeps trying.
-- **Many videos:** a page of the wall holds 4, 9 or 16 videos. Only the page on screen is fetched and decoded.
+- **Trouble:** a picture that stands still for 4 seconds is marked as frozen. After 6 seconds the page connects again, and it keeps trying.
+- **Layout:** the wall gives one to nine videos the largest equal size that fits the window. From the tenth on there is a second page, and only the page on screen is fetched and decoded.
+- **One video:** **Maximize**, or a double click on the picture, gives it the whole wall. **Back to all** or Escape returns. The others stay connected meanwhile, so they are back at once. When the maximized video ends, the wall returns by itself.
 - **Out of sight:** 30 seconds after the browser tab is hidden, all playback ends. It returns with the tab.
 - **Sound:** none.
 
-**Bandwidth:** MediaMTX does not convert video. It receives the sum of all bitrates, and sends that sum again for each open wall. Six streams of 800 kbit/s need 4.8 Mbit/s into MediaMTX and 4.8 Mbit/s for each wall.
+**Bandwidth:** MediaMTX does not convert video. It receives the sum of all bitrates, and sends that sum again for each open wall. Measured with MediaMTX 1.23.0 and one wall, H.264 at 30 frames per second, on one core of a small cloud server:
+
+| Videos | 960 x 540 at 0.8 Mbit/s | 1280 x 720 at 2 Mbit/s | MediaMTX processor | MediaMTX memory |
+|---|---|---|---|---|
+| 1 | 0.8 Mbit/s | 2.1 Mbit/s | 1 to 2% | 56 MB |
+| 3 | 2.5 Mbit/s | 6.3 Mbit/s | 3 to 4% | 64 MB |
+| 5 | 4.2 Mbit/s | 10.5 Mbit/s | 5 to 6% | 73 MB |
+| 9 | 7.5 Mbit/s | 18.8 Mbit/s | 8 to 11% | 91 MB |
+
+RCH itself stays below 2% and 50 MB, however many videos play.
 
 ## Watching over the API
 
