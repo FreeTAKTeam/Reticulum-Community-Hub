@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::worker::record_change;
-use super::{VideoService, new_key, unix_now};
+use super::{VideoService, announce, fixed_hex, new_key, unix_now};
 use crate::sqlite_read_helpers::run_sqlite_read_blocking;
 use crate::{ApiError, AppState, with_required_core_store_write};
 
@@ -92,15 +92,13 @@ async fn remove(
 ) -> Result<StatusCode, ApiError> {
     let unknown = || ApiError::NotFound("video stream not found".into());
     let stream_id: [u8; 8] = fixed_hex(&stream_id).ok_or_else(unknown)?;
-    let mut removed =
-        with_required_core_store_write(&state, |store| store.delete_video_stream(&stream_id))?
-            .ok_or_else(unknown)?;
-    if removed.tracker.live.is_some() {
-        let end = removed
-            .tracker
-            .end(stream_id)
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
-        record_change(&state, &removed, &end);
+    let worker_state = state.clone();
+    let removed = tokio::task::spawn_blocking(move || announce::remove(&worker_state, stream_id))
+        .await
+        .map_err(|error| ApiError::Internal(error.to_string()))??
+        .ok_or_else(unknown)?;
+    if let Some((end, recipients)) = &removed.end {
+        record_change(&state, &removed.stream, end, *recipients);
     }
     if let Some(video) = &state.video {
         video.changed.notify_one();
@@ -168,12 +166,6 @@ fn publish_json(video: &VideoService, row: &VideoStreamRow) -> Value {
             .as_ref()
             .map(|base| publish_url(base, row.stream_id, &row.publish_key)),
     })
-}
-
-fn fixed_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    let mut bytes = [0; N];
-    hex::decode_to_slice(text, &mut bytes).ok()?;
-    Some(bytes)
 }
 
 /// 204 allows, 401 asks for credentials and anything else forbids.

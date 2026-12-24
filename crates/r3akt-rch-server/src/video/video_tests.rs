@@ -12,11 +12,18 @@ use http_body_util::BodyExt as _;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
 
+use r3akt_video::{VideoAnnouncement, decode_video_announcement};
+
 use super::worker::run_pass;
 use super::*;
 
 const TEAM: &str = r3akt_profile_rch::teams::CANONICAL_TEAMS[0].0;
 const KEY: &str = "test-api-key";
+const PHONE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OFFLINE_PHONE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+const PAUSED_PHONE: &str = "cccccccccccccccccccccccccccccccc";
+const OTHER_APP: &str = "dddddddddddddddddddddddddddddddd";
+const OTHER_TEAM_PHONE: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 
 #[derive(Default)]
 struct Media {
@@ -116,6 +123,7 @@ impl Setup {
 
         let directory = std::env::temp_dir().join(format!("rch-video-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).expect("directory");
+        save_people(&directory.join("rch.sqlite3"));
         let mut state = AppState::from_sqlite_path(directory.join("rch.sqlite3"))
             .expect("state")
             .with_api_key(KEY);
@@ -173,6 +181,35 @@ impl Setup {
             .collect()
     }
 
+    /// Destination and announcement of each message that waits for the broker.
+    fn queued(&self) -> Vec<(String, VideoAnnouncement)> {
+        let path = self.state.sqlite_path.as_deref().expect("path");
+        let connection = rusqlite::Connection::open(path).expect("database");
+        let mut statement = connection
+            .prepare("SELECT payload FROM rch_broker_dispatch WHERE state='pending' ORDER BY rowid")
+            .expect("query");
+        let payloads = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .expect("rows");
+        payloads
+            .map(|payload| {
+                let intent: Value = serde_json::from_str(&payload.expect("row")).expect("json");
+                let request = &intent["request"];
+                assert_eq!(request["title"], "", "a title costs radio time");
+                let fields = request["fields"]["_lxmf_fields_msgpack_b64"].as_str();
+                let fields = base64::Engine::decode(
+                    &base64::engine::general_purpose::STANDARD,
+                    fields.expect("fields"),
+                );
+                let announcement = decode_video_announcement(&fields.expect("base64"))
+                    .expect("valid")
+                    .expect("announcement");
+                let destination = request["destination"].as_str().expect("destination");
+                (destination.to_owned(), announcement)
+            })
+            .collect()
+    }
+
     /// Makes the recorded absence old enough to count as an end.
     fn age_absence(&self) {
         let path = self.state.sqlite_path.as_deref().expect("path");
@@ -184,6 +221,81 @@ impl Setup {
             )
             .expect("age");
     }
+}
+
+/// Three phones and another app in the stream's team, and a phone in another one.
+fn save_people(path: &std::path::Path) {
+    let now = crate::unix_now_ms();
+    let other_team = r3akt_profile_rch::teams::CANONICAL_TEAMS[1].0;
+    let mut snapshot = r3akt_rch_core::RchCore::new().snapshot();
+    for team in [TEAM, other_team] {
+        snapshot.teams.retain(|known| known.uid != team);
+        snapshot.teams.push(r3akt_rch_core::TeamRecord {
+            uid: team.into(),
+            mission_uid: None,
+            mission_uids: Vec::new(),
+            color: None,
+            team_name: team.into(),
+            team_description: String::new(),
+            created_ts_ms: now,
+            updated_ts_ms: now,
+        });
+    }
+    for (identity, team, client_type, seen) in [
+        (PHONE, TEAM, "rem", now),
+        (OFFLINE_PHONE, TEAM, "rem", now - 30 * 24 * 3_600_000),
+        (PAUSED_PHONE, TEAM, "rem", now),
+        (OTHER_APP, TEAM, "generic_lxmf", now),
+        (OTHER_TEAM_PHONE, other_team, "rem", now),
+    ] {
+        snapshot
+            .team_members
+            .push(r3akt_rch_core::TeamMemberRecord {
+                uid: format!("member-{identity}"),
+                team_uid: Some(team.into()),
+                rns_identity: identity.into(),
+                display_name: identity.into(),
+                icon: None,
+                role: None,
+                callsign: None,
+                freq: None,
+                email: None,
+                phone: None,
+                modulation: None,
+                availability: None,
+                certifications: Vec::new(),
+                last_active: None,
+                client_identities: Vec::new(),
+                created_ts_ms: now,
+                updated_ts_ms: now,
+            });
+        snapshot
+            .identity_announces
+            .push(r3akt_rch_core::IdentityAnnounceRecord {
+                destination_hash: identity.into(),
+                announced_identity_hash: None,
+                display_name: None,
+                source_interface: Some("identity".into()),
+                announce_capabilities: vec!["r3akt".into(), "emergencymessages".into()],
+                client_type: client_type.into(),
+                first_seen_ts_ms: seen,
+                last_seen_ts_ms: seen,
+            });
+    }
+    snapshot.clients.push(r3akt_rch_core::ClientRecord {
+        identity: PAUSED_PHONE.into(),
+        first_seen_ts_ms: now,
+        last_seen_ts_ms: now,
+        nickname: None,
+        role: r3akt_rch_core::DEFAULT_ROSTER_ROLE.into(),
+        paused: true,
+        text_only: false,
+        last_chat_ts_ms: None,
+    });
+    r3akt_rch_core::RchSqliteStore::open(path)
+        .expect("store")
+        .save_snapshot(&snapshot)
+        .expect("people");
 }
 
 impl Drop for Setup {
@@ -351,6 +463,87 @@ async fn a_restarted_media_server_gets_its_paths_back() {
             "video_stream_ended"
         ]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_team_hears_of_a_start_and_an_end_once() {
+    let setup = Setup::new().await;
+    let object = "0123456789abcdef0123456789abcdef";
+    let body = json!({"name": "Drone 1", "teamUid": TEAM, "objectId": object});
+    let (_, stream) = setup.call(Method::POST, "/Video/Streams", Some(body)).await;
+    let path = stream["publish"]["path"].as_str().expect("path").to_owned();
+    setup.pass().await;
+    assert!(setup.queued().is_empty(), "registered, but not live yet");
+
+    setup.media.lock().expect("media").live.insert(path.clone());
+    setup.pass().await;
+    setup.pass().await;
+    let queued = setup.queued();
+    let to: Vec<&str> = queued.iter().map(|(to, _)| to.as_str()).collect();
+    assert_eq!(to, [PHONE, OFFLINE_PHONE], "only the team's phones");
+    let VideoAnnouncement::Start(start) = &queued[0].1 else {
+        panic!("not a start: {queued:?}")
+    };
+    assert_eq!(start.revision, 1);
+    assert_eq!(start.name.as_deref(), Some("Drone 1"));
+    assert_eq!(start.object_id.map(hex::encode).as_deref(), Some(object));
+
+    setup.media.lock().expect("media").live.remove(&path);
+    setup.pass().await;
+    assert_eq!(setup.queued().len(), 2, "a short absence sends nothing");
+    setup.age_absence();
+    setup.pass().await;
+    setup.pass().await;
+    let queued = setup.queued();
+    assert_eq!(queued.len(), 4);
+    for (_, announcement) in &queued[2..] {
+        assert!(matches!(announcement, VideoAnnouncement::End(end) if end.revision == 2));
+    }
+
+    // The starts never left the hub, so the end takes them out of the queue.
+    let state = setup.state.clone();
+    tokio::task::spawn_blocking(move || {
+        assert!(crate::durable_broker::dispatch(&state).expect("first start"));
+        assert!(crate::durable_broker::dispatch(&state).expect("second start"));
+    })
+    .await
+    .expect("dispatch");
+    assert_eq!(setup.queued(), queued[2..]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn removing_a_live_stream_tells_the_team() {
+    let setup = Setup::new().await;
+    for live in [false, true] {
+        let (_, stream) = setup
+            .call(Method::POST, "/Video/Streams", new_stream())
+            .await;
+        if live {
+            let path = stream["publish"]["path"].as_str().expect("path");
+            setup.media.lock().expect("media").live.insert(path.into());
+            setup.pass().await;
+        }
+        let id = stream["streamId"].as_str().expect("id");
+        let uri = format!("/Video/Streams/{id}");
+        setup.call(Method::DELETE, &uri, None).await;
+        let ends = setup
+            .queued()
+            .into_iter()
+            .filter(|(_, announcement)| matches!(announcement, VideoAnnouncement::End(_)))
+            .count();
+        assert_eq!(ends, if live { 2 } else { 0 });
+    }
+
+    // The starts of a removed stream are dropped, and its ends still go.
+    let path = setup.state.sqlite_path.as_deref().expect("path");
+    let mut store = r3akt_rch_core::RchSqliteStore::open(path).expect("store");
+    for (start, current) in [(true, false), (false, true)] {
+        let metadata =
+            json!({"video": {"stream_id": "0000000000000000", "revision": 1, "start": start}});
+        let result = still_current(&mut store, PHONE, &metadata).expect("check");
+        assert_eq!(result, current);
+    }
+    assert!(still_current(&mut store, PHONE, &json!({})).expect("other message"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

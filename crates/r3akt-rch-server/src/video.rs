@@ -1,6 +1,7 @@
 //! Live video: which streams exist, who may publish them and which are live.
 //! The shared `r3akt-video` crate controls `MediaMTX` and owns the rules; this
 //! module adds what is RCH's own. See `docs/video-server.md`.
+mod announce;
 mod routes;
 #[cfg(test)]
 mod video_tests;
@@ -13,6 +14,7 @@ use rand_core::{OsRng, RngCore as _};
 use serde::Serialize;
 
 use super::{ApiError, AppState, config_section_value};
+pub(super) use announce::still_current;
 pub(super) use routes::{media_routes, openapi_stream, openapi_streams, operator_routes};
 pub use worker::spawn_video_worker;
 
@@ -100,6 +102,12 @@ fn new_key() -> String {
     let mut bytes = [0_u8; 16];
     OsRng.fill_bytes(&mut bytes);
     hex::encode(bytes)
+}
+
+fn fixed_hex<const N: usize>(text: &str) -> Option<[u8; N]> {
+    let mut bytes = [0; N];
+    hex::decode_to_slice(text, &mut bytes).ok()?;
+    Some(bytes)
 }
 
 fn unix_now() -> Result<u64, ApiError> {

@@ -7,7 +7,7 @@ use super::{
     record_system_event_best_effort, sha256_lower_hex, storage,
 };
 #[cfg(test)]
-pub(super) fn dispatch(state: &AppState) -> Result<bool, ApiError> {
+pub(crate) fn dispatch(state: &AppState) -> Result<bool, ApiError> {
     let _quiescence = state
         .broker_work_gate
         .read()
@@ -56,6 +56,15 @@ pub(super) fn dispatch_with_store(
             store,
             &intent.operation_id,
             "sensor source, team or snapshot is no longer current",
+        )?;
+        return Ok(true);
+    }
+    if !crate::video::still_current(store, &destination, &intent.message.delivery_metadata)? {
+        reject_dispatch(
+            state,
+            store,
+            &intent.operation_id,
+            "the video stream or its team has changed since",
         )?;
         return Ok(true);
     }
@@ -191,6 +200,46 @@ pub(crate) fn queue_northbound(
     broadcast_message_event(state, &message);
     record_message_sent(state, &message);
     Ok(message)
+}
+
+/// Saves a change and queues the messages that tell about it, all or nothing.
+/// Each message goes to its own destination.
+pub(crate) fn queue_with_change<T>(
+    state: &AppState,
+    change: impl FnOnce(
+        &mut RchCommandTransaction<'_>,
+    ) -> Result<(T, Vec<OutboundMessageRecord>), ApiError>,
+) -> Result<T, ApiError> {
+    let _quiescence = state
+        .broker_work_gate
+        .read()
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    ensure_kill_switch_persistence_unlocked(state)?;
+    let mut messages = state
+        .messages
+        .write()
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let mut store = open(state)?;
+    let mut unit = store.begin_outbound_application().map_err(storage)?;
+    let (outcome, queued) = change(&mut unit)?;
+    let queued = queued
+        .into_iter()
+        .map(|message| {
+            let destinations = message.destination.iter().map(|d| (d.clone(), false));
+            let destinations = destinations.collect();
+            stage_business_message(&unit, message, destinations)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    unit.commit().map_err(storage)?;
+    let touched: Vec<&str> = queued.iter().map(|m| m.message_id.as_str()).collect();
+    messages.extend(queued.iter().cloned());
+    super::super::message_residency::bound(state, &mut messages, &touched)?;
+    drop(messages);
+    for message in &queued {
+        broadcast_message_event(state, message);
+        record_message_sent(state, message);
+    }
+    Ok(outcome)
 }
 
 /// Python RCH logs `message_sent` for every recorded outbound message.

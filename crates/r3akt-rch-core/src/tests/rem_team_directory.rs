@@ -210,6 +210,20 @@ fn rem_team_peer_registry_returns_only_recent_shared_team_rem_destinations() {
             .is_empty()
     );
 
+    // The hub's own messages reach the whole team, offline members included, but no one else.
+    assert_eq!(
+        core.rem_team_destinations(YELLOW_TEAM_UID),
+        [
+            STALE_IDENTITY,
+            CALLER_DESTINATION,
+            TEAMMATE_DESTINATION,
+            LINKED_DESTINATION,
+        ]
+        .map(ToString::to_string)
+        .into()
+    );
+    assert!(core.rem_team_destinations("not-a-team").is_empty());
+
     let denied_registry = core.handle_mission_sync_command(&command_from(
         CALLER_DESTINATION,
         "rem.registry.team_peers.list",

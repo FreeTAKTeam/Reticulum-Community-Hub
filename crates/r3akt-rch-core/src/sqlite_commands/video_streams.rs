@@ -1,6 +1,6 @@
 //! Registered R3V/1 streams, each with its publish key and last announced state.
 use super::super::{Connection, sqlite_read_u64, sqlite_u64};
-use super::{RchCoreError, RchSqliteStore, params};
+use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
 use r3akt_video::{LiveStream, StreamDetails, StreamTracker};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior};
 
@@ -88,14 +88,7 @@ impl RchSqliteStore {
         &self,
         stream_id: &[u8; 8],
     ) -> Result<Option<VideoStreamRow>, RchCoreError> {
-        Ok(self
-            .connection
-            .query_row(
-                &format!("SELECT {COLUMNS} FROM rch_video_streams WHERE stream_id=?1"),
-                [stream_id],
-                read,
-            )
-            .optional()?)
+        find(&self.connection, *stream_id)
     }
 
     /// Registers a stream; false when the hub already holds `limit` of them.
@@ -129,17 +122,40 @@ impl RchSqliteStore {
         transaction.commit()?;
         Ok(true)
     }
+}
+
+fn find(
+    connection: &Connection,
+    stream_id: [u8; 8],
+) -> Result<Option<VideoStreamRow>, RchCoreError> {
+    Ok(connection
+        .query_row(
+            &format!("SELECT {COLUMNS} FROM rch_video_streams WHERE stream_id=?1"),
+            [stream_id],
+            read,
+        )
+        .optional()?)
+}
+
+/// Part of a transaction, so that a change and its announcement are kept together.
+impl RchCommandTransaction<'_> {
+    pub fn video_stream(
+        &self,
+        stream_id: &[u8; 8],
+    ) -> Result<Option<VideoStreamRow>, RchCoreError> {
+        find(&self.transaction, *stream_id)
+    }
 
     /// Saves what was observed; false when the stream was removed or changed meanwhile.
     pub fn save_video_stream_state(
-        &mut self,
+        &self,
         stream_id: &[u8; 8],
         before: &StreamTracker,
         after: &StreamTracker,
     ) -> Result<bool, RchCoreError> {
         let started_at = after.live.map(|live| live.started_at);
         let absent_since = after.live.and_then(|live| live.absent_since);
-        let changed = self.connection.execute(
+        let changed = self.transaction.execute(
             "UPDATE rch_video_streams SET revision=?3,started_at=?4,absent_since=?5 WHERE stream_id=?1 AND revision=?2",
             params![
                 stream_id,
@@ -154,11 +170,11 @@ impl RchSqliteStore {
 
     /// Removes a stream and returns it as it was.
     pub fn delete_video_stream(
-        &mut self,
+        &self,
         stream_id: &[u8; 8],
     ) -> Result<Option<VideoStreamRow>, RchCoreError> {
         Ok(self
-            .connection
+            .transaction
             .query_row(
                 &format!("DELETE FROM rch_video_streams WHERE stream_id=?1 RETURNING {COLUMNS}"),
                 [stream_id],
@@ -197,8 +213,10 @@ mod tests {
         assert!(!store.insert_video_stream(&row(3), 2).expect("full"));
         assert!(store.video_streams().expect("list") == [row(1), row(2)]);
         assert!(store.video_stream(&[2; 8]).expect("get") == Some(row(2)));
-        assert!(store.delete_video_stream(&[2; 8]).expect("delete") == Some(row(2)));
-        assert!(store.delete_video_stream(&[2; 8]).expect("again").is_none());
+        let unit = store.begin_r3akt_command().expect("begin");
+        assert!(unit.delete_video_stream(&[2; 8]).expect("delete") == Some(row(2)));
+        assert!(unit.delete_video_stream(&[2; 8]).expect("again").is_none());
+        unit.commit().expect("commit");
         assert!(store.video_stream(&[2; 8]).expect("get").is_none());
     }
 
@@ -214,23 +232,20 @@ mod tests {
                 absent_since: Some(120),
             }),
         };
-        assert!(
-            store
-                .save_video_stream_state(&[1; 8], &before, &live)
+        let unit = store.begin_r3akt_command().expect("begin");
+        let save = |id| {
+            unit.save_video_stream_state(&[id; 8], &before, &live)
                 .expect("save")
-        );
-        let saved = store.video_stream(&[1; 8]).expect("get").expect("row");
+        };
+        assert!(save(1));
+        assert!(!save(1), "stale");
+        assert!(!save(5), "unknown");
+        let saved = unit.video_stream(&[1; 8]).expect("get").expect("row");
         assert_eq!(saved.tracker, live);
-        assert!(
-            !store
-                .save_video_stream_state(&[1; 8], &before, &live)
-                .expect("stale")
-        );
-        assert!(
-            !store
-                .save_video_stream_state(&[5; 8], &before, &live)
-                .expect("unknown")
-        );
+        // Without a commit nothing is kept.
+        drop(unit);
+        let kept = store.video_stream(&[1; 8]).expect("get").expect("row");
+        assert_eq!(kept.tracker, before);
     }
 
     #[test]

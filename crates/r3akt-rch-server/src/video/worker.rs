@@ -8,11 +8,9 @@ use r3akt_rch_core::{RchSqliteStore, VideoStreamRow};
 use r3akt_video::{MediaState, VideoAnnouncement};
 use serde_json::json;
 
+use super::announce::save_observation;
 use super::{ServerStatus, VideoService, unix_now};
-use crate::{
-    AppState, record_system_event_best_effort, runtime_shutdown_requested,
-    with_required_core_store_write,
-};
+use crate::{AppState, record_system_event_best_effort, runtime_shutdown_requested};
 
 const POLL_INTERVAL: Duration = Duration::from_secs(3);
 
@@ -87,22 +85,21 @@ fn follow_streams(
         if tracker == stream.tracker {
             continue;
         }
-        let saved = with_required_core_store_write(state, |store| {
-            store.save_video_stream_state(&stream.stream_id, &stream.tracker, &tracker)
-        })
-        .map_err(|error| format!("save stream state: {error}"))?;
-        if let Some(announcement) = announcement.filter(|_| saved) {
-            record_change(state, stream, &announcement);
+        let recipients = save_observation(state, stream, &tracker, announcement.as_ref())
+            .map_err(|error| format!("save stream state: {error}"))?;
+        if let (Some(announcement), Some(recipients)) = (announcement, recipients) {
+            record_change(state, stream, &announcement, recipients);
         }
     }
     Ok(())
 }
 
-/// The event log shows the change. Telling the team over LXMF comes with #341's next part.
+/// Shows the change, and how many phones are told, in the event log.
 pub(super) fn record_change(
     state: &AppState,
     stream: &VideoStreamRow,
     announcement: &VideoAnnouncement,
+    recipients: usize,
 ) {
     let (event, message, revision) = match announcement {
         VideoAnnouncement::Start(start) => (
@@ -121,6 +118,7 @@ pub(super) fn record_change(
             "name": stream.name,
             "team_uid": stream.team_uid,
             "revision": revision,
+            "recipients": recipients,
         }),
     );
 }
