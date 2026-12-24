@@ -73,11 +73,21 @@ it("shows a video as live only while new pictures arrive", async () => {
 
   // A longer silence starts a new connection and ends the old one.
   FakePeer.all[0].frames = 0;
-  await pass(12000);
+  await pass(6000);
   expect(player.state.value).toBe("connecting");
   expect(FakePeer.all[0].close).toHaveBeenCalled();
   expect(stopPlayback).toHaveBeenCalledWith("0102", "session");
   await pass(1000);
+  expect(FakePeer.all).toHaveLength(2);
+});
+
+it("gives the first picture more time than a lost one", async () => {
+  await mount();
+  FakePeer.all[0].frames = 0;
+  await pass(10000);
+  expect(FakePeer.all).toHaveLength(1);
+  await pass(3000);
+  expect(player.message.value).toBe("No picture arrives");
   expect(FakePeer.all).toHaveLength(2);
 });
 

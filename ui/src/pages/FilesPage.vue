@@ -3,8 +3,8 @@
     <div class="registry-shell">
       <CosmicTopStatus title="File Registry" />
 
-      <div class="registry-grid">
-        <aside class="panel registry-tree">
+      <div class="registry-grid" :class="{ 'registry-grid-full': activeTab === 'videos' }">
+        <aside v-if="activeTab !== 'videos'" class="panel registry-tree">
           <div class="panel-header">
             <div>
               <div class="panel-title">Asset Library</div>
@@ -24,7 +24,7 @@
               <span class="tree-label">Images</span>
               <span class="tree-count">{{ filesStore.images.length }}</span>
             </button>
-            <button class="tree-item" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
+            <button class="tree-item" type="button" @click="activeTab = 'videos'">
               <span class="tree-dot" aria-hidden="true"></span>
               <span class="tree-label">Videos</span>
               <span class="tree-count">Live</span>
@@ -33,27 +33,20 @@
         </aside>
 
         <section class="panel registry-main">
-          <div class="panel-header">
+          <VideoWall v-if="activeTab === 'videos'">
+            <h2 class="panel-title">Video wall</h2>
+            <CosmicTabs v-model="activeTab" class="wall-tabs" :options="TABS" aria-label="Kinds of files" />
+          </VideoWall>
+          <div v-else class="panel-header">
             <div>
-              <div class="panel-title">{{ activeTabTitle }}</div>
-              <div class="panel-subtitle">{{ activeTab === "videos" ? "Live from the field" : "Metadata and Actions" }}</div>
+              <div class="panel-title">{{ activeTab === "files" ? "Files" : "Images" }}</div>
+              <div class="panel-subtitle">Metadata and Actions</div>
             </div>
-            <div class="panel-tabs">
-              <button class="panel-tab" :class="{ active: activeTab === 'files' }" type="button" @click="activeTab = 'files'">
-                Files
-              </button>
-              <button class="panel-tab" :class="{ active: activeTab === 'images' }" type="button" @click="activeTab = 'images'">
-                Images
-              </button>
-              <button class="panel-tab" :class="{ active: activeTab === 'videos' }" type="button" @click="activeTab = 'videos'">
-                Videos
-              </button>
-            </div>
+            <CosmicTabs v-model="activeTab" :options="TABS" aria-label="Kinds of files" />
           </div>
 
-          <VideoWall v-if="activeTab === 'videos'" />
-          <LoadingSkeleton v-else-if="filesStore.loading" />
-          <div v-else>
+          <LoadingSkeleton v-if="activeTab !== 'videos' && filesStore.loading" />
+          <div v-else-if="activeTab !== 'videos'">
             <div v-if="activeTab === 'files'" class="card-grid">
               <div
                 v-for="(file, index) in pagedFiles"
@@ -177,6 +170,7 @@
 import { computed, onMounted, watch } from "vue";
 import { ref } from "vue";
 import BaseButton from "../components/BaseButton.vue";
+import CosmicTabs from "../components/cosmic/CosmicTabs.vue";
 import CosmicTopStatus from "../components/cosmic/CosmicTopStatus.vue";
 import BaseModal from "../components/BaseModal.vue";
 import BasePagination from "../components/BasePagination.vue";
@@ -192,6 +186,11 @@ import { formatTimestamp } from "../utils/format";
 
 const filesStore = useFilesStore();
 const toastStore = useToastStore();
+const TABS = [
+  { label: "Files", value: "files" },
+  { label: "Images", value: "images" },
+  { label: "Videos", value: "videos" }
+];
 const activeTab = ref<"files" | "images" | "videos">("files");
 const previewOpen = ref(false);
 const previewId = ref("");
@@ -220,7 +219,6 @@ const pagedImages = computed(() => {
 const filePageCount = computed(() => Math.max(1, Math.ceil(filesStore.files.length / filesPageSize)));
 const imagePageCount = computed(() => Math.max(1, Math.ceil(filesStore.images.length / imagesPageSize)));
 const totalEntries = computed(() => filesStore.files.length + filesStore.images.length);
-const activeTabTitle = computed(() => ({ files: "Files", images: "Images", videos: "Video Wall" })[activeTab.value]);
 
 const filePath = (id: string) => filesStore.fileRawUrl(id);
 const imagePath = (id: string) => filesStore.imageRawUrl(id);

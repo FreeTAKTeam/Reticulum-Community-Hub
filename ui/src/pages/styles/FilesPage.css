@@ -62,6 +62,16 @@
   background: rgba(10, 20, 30, 0.6);
 }
 
+/* Also narrower than its videos, which then get smaller. */
+.registry-grid.registry-grid-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wall-tabs {
+  width: auto;
+  padding-bottom: 0;
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
@@ -208,6 +218,11 @@
 }
 
 @media (max-width: 720px) {
+  .registry-shell:has(> .registry-grid-full),
+  .registry-grid-full > .panel {
+    padding-inline: var(--cui-space-3);
+  }
+
   .registry-top {
     grid-template-columns: 1fr;
     text-align: center;

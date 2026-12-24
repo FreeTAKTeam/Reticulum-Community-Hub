@@ -1,60 +1,90 @@
+/* The bar stands below the picture: it hides no target and no overlay of the
+   device, and it stays readable whatever the picture shows. */
 .video-tile {
-  position: relative;
-  min-width: 0;
-  min-height: 0;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border: 1px solid rgba(55, 242, 255, 0.35);
-  border-radius: 8px;
-  background: #000;
-  color: #e6feff;
-  font-family: "Rajdhani", "Barlow", sans-serif;
-  font-size: 13px;
+  --tile-tone: var(--CosmicUI-Primary-rgb);
+  --tile-shape: polygon(
+    0 0,
+    calc(100% - var(--cui-cut-lg)) 0,
+    100% var(--cui-cut-lg),
+    100% 100%,
+    var(--cui-cut-lg) 100%,
+    0 calc(100% - var(--cui-cut-lg))
+  );
+  container-type: inline-size;
+  width: var(--tile, 100%);
+  padding: var(--cui-stroke);
+  background: rgb(var(--tile-tone) / 45%);
+  clip-path: var(--tile-shape);
+  color: var(--cui-color-text);
+  font-family: var(--cui-font-body);
+  transition: background var(--cui-motion-base) var(--cui-ease-standard);
 }
 
+.video-tile.lost,
+.video-tile.frozen {
+  --tile-tone: var(--CosmicUI-Accent-rgb);
+}
+
+.video-tile.unplayable {
+  --tile-tone: var(--CosmicUI-Destructive-rgb);
+}
+
+/* A full edge asks for attention, so only a tile with a problem has one. */
+.video-tile.lost,
 .video-tile.frozen,
 .video-tile.unplayable {
-  border-color: #ffb35c;
+  background: rgb(var(--tile-tone));
 }
 
-.video-tile.enlarged {
-  grid-column: 1 / -1;
-  order: -1;
-  max-height: 78vh;
+.tile-body {
+  background: var(--cui-color-panel-1);
+  clip-path: var(--tile-shape);
 }
 
-video {
+.tile-device :deep(svg) {
+  fill: currentColor;
+}
+
+.tile-screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--cui-color-bg-0);
+}
+
+.tile-screen video {
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
 
-.frozen video {
+.video-tile:not(.live) video {
   opacity: 0.35;
 }
 
 .tile-bar {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 1;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  background: rgba(2, 10, 18, 0.72);
+  gap: var(--cui-space-3);
+  height: 3rem;
+  padding: 0 var(--cui-space-2) 0 var(--cui-space-6);
+  border-top: var(--cui-stroke) solid rgb(var(--tile-tone) / 45%);
 }
 
-footer.tile-bar {
-  inset: auto 0 0;
+.tile-device {
+  flex: 0 0 auto;
+  width: 1.375rem;
+  height: 1.375rem;
+  color: var(--CosmicUI-Primary);
 }
 
 .tile-names {
   flex: 1;
   min-width: 0;
+  line-height: 1.25;
 }
 
 .tile-names strong,
-.tile-names span {
+.tile-names > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -62,53 +92,77 @@ footer.tile-bar {
 }
 
 .tile-names strong {
-  font-size: 15px;
+  font-size: var(--cui-text-md);
+  font-weight: 600;
+  letter-spacing: var(--cui-track-tight);
 }
 
-.tile-quality {
-  margin-left: auto;
+.tile-names > span,
+.tile-facts {
+  color: var(--cui-color-text-muted);
+  font-size: var(--cui-text-sm);
+}
+
+.tile-facts {
   white-space: nowrap;
 }
 
-.tile-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 700;
+.video-tile .cui-btn {
+  flex: 0 0 auto;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
 }
 
-.tile-state i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ffb35c;
+@container (max-width: 640px) {
+  .tile-facts {
+    display: none;
+  }
 }
 
-.live .tile-state i {
-  background: #ff4f4f;
-}
-
-.tile-button {
-  padding: 3px 10px;
-  border: 1px solid rgba(55, 242, 255, 0.45);
-  border-radius: 6px;
-  background: rgba(7, 18, 28, 0.8);
-  color: inherit;
-  font-size: 12px;
-}
-
-.tile-button:focus-visible {
-  outline: 2px solid #37f2ff;
+/* The icon already says which device it is. */
+@container (max-width: 340px) {
+  .tile-kind {
+    display: none;
+  }
 }
 
 .tile-notice {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 48px 12px 36px;
+  display: grid;
+  place-items: center;
+}
+
+.tile-plate {
+  display: grid;
+  justify-items: center;
+  gap: var(--cui-space-2);
+  max-width: calc(100% - var(--cui-space-8));
+  padding: var(--cui-space-4) var(--cui-space-7);
+  background: rgb(var(--CosmicUI-Background-rgb) / 88%);
+  clip-path: polygon(
+    var(--cui-cut-md) 0,
+    100% 0,
+    calc(100% - var(--cui-cut-md)) 100%,
+    0 100%
+  );
   text-align: center;
+}
+
+.tile-plate strong {
+  color: rgb(var(--tile-tone));
+  font-size: var(--cui-text-lg);
+  font-weight: 600;
+  letter-spacing: var(--cui-track-wide);
+  text-transform: uppercase;
+}
+
+.tile-plate span {
+  font-size: var(--cui-text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .video-tile {
+    transition: none;
+  }
 }
