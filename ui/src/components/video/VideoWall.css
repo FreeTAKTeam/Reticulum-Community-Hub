@@ -9,21 +9,31 @@
   background: var(--cui-color-bg-0);
 }
 
-.wall-controls {
+.wall-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--cui-space-3);
+  gap: var(--cui-space-3) var(--cui-space-5);
   min-height: 2.75rem;
   margin-bottom: var(--cui-space-4);
 }
 
-.wall-controls .cui-btn {
+.wall-header .cui-btn {
   min-height: 2.75rem;
+  margin-left: auto;
 }
 
-.wall-controls > :last-child:not(:first-child) {
-  margin-left: auto;
+.wall-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cui-space-3) var(--cui-space-7);
+}
+
+/* The page's title and tabs lead nowhere from a full screen. */
+.video-wall:fullscreen .wall-heading,
+.wall-heading:empty {
+  display: none;
 }
 
 .wall-grid {
@@ -32,6 +42,11 @@
   justify-content: center;
   gap: 10px;
   margin: 0 auto;
+}
+
+/* Its height is part of the tile size, so the margins stay inside. */
+.wall-footer {
+  display: flow-root;
 }
 
 .wall-pages {
@@ -56,7 +71,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--cui-space-3);
-  margin-top: var(--cui-space-5);
+  margin-top: var(--cui-space-4);
 }
 
 .wall-waiting h3 {

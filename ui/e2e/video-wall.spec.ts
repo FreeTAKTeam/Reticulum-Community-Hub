@@ -67,9 +67,11 @@ const expectPlaying = async (page: Page, count: number) => {
 };
 const picture = async (page: Page, info: TestInfo, name: string) => {
   await page.screenshot({ path: info.outputPath(`${name}.png`) });
-  const overflow = await page.evaluate(() => [...document.querySelectorAll(".video-tile")]
-    .some((element) => element.getBoundingClientRect().bottom > window.innerHeight));
-  expect(overflow, `${name} fits the window`).toBe(false);
+  const hidden = await page.evaluate(() => [...document.querySelectorAll(".video-tile, .wall-waiting")]
+    .filter((element) => element.getBoundingClientRect().bottom > window.innerHeight)
+    .map((element) => element.className));
+  expect(hidden, `${name} fits the window`).toEqual([]);
+  expect(await page.evaluate(() => window.scrollY), `${name} does not scroll`).toBe(0);
   console.log(name, await wallOf(page).getByText(/fps/).allInnerTexts());
 };
 
@@ -112,6 +114,20 @@ test("the wall plays what MediaMTX has, from one video to nine", async ({ page }
     await expect(wallOf(page).getByText("4 live")).toBeVisible();
     await expectPlaying(page, 4);
     expect(calls.started).toBe(5);
+  });
+
+  await test.step("a phone shows them one below the other", async () => {
+    await page.getByRole("button", { name: "Collapse navigation" }).click();
+    await page.setViewportSize({ width: 412, height: 915 });
+    await page.waitForTimeout(1000);
+    const tiles = await page.locator(".video-tile").evaluateAll((elements) => elements.map((element) => {
+      const { left, right } = element.getBoundingClientRect();
+      return { left, inside: right <= window.innerWidth };
+    }));
+    expect(tiles).toEqual(Array(4).fill({ left: tiles[0].left, inside: true }));
+    await page.screenshot({ path: info.outputPath("wall-phone.png") });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.getByRole("button", { name: "Expand navigation" }).click();
   });
 
   await test.step("it comes back, and nine play together", async () => {

@@ -5,9 +5,9 @@ const RATIO = 16 / 9;
 /** The bar below each picture, and the edge around the tile. */
 const BAR = 50;
 const PHONE_WIDTH = 640;
-/** Room for the page's own header and the wall's controls. */
-const ABOVE = 242;
-const ABOVE_IN_FULL_SCREEN = 80;
+/** Space left free under the wall. */
+const MARGIN = 12;
+const MIN_HEIGHT = 240;
 
 export interface TileSize { columns: number; width: number }
 
@@ -26,25 +26,35 @@ export const largestTiles = (count: number, width: number, height: number): Tile
   return best;
 };
 
-/** Fits `count` tiles into the element and the window, so that nobody has to scroll. */
-export const useTileSize = (element: Ref<HTMLElement | null>, count: Ref<number>) => {
+interface Parts {
+  /** The element that fills the screen. */
+  wall: Ref<HTMLElement | null>;
+  /** The full width for the tiles, below whatever the page has above them. */
+  stage: Ref<HTMLElement | null>;
+  /** What has to stay in view under the tiles. */
+  below: Ref<HTMLElement | null>;
+}
+
+/** Fits `count` tiles between what stands above and below them, so that nobody has to scroll. */
+export const useTileSize = ({ wall, stage, below }: Parts, count: Ref<number>) => {
   const style = ref<Record<string, string>>({});
   let observer: ResizeObserver | undefined;
 
   const fit = () => {
-    if (!element.value) { return; }
-    const above = document.fullscreenElement === element.value ? ABOVE_IN_FULL_SCREEN : ABOVE;
-    const { columns, width } = largestTiles(
-      count.value, element.value.clientWidth, Math.max(240, window.innerHeight - above)
-    );
+    if (!wall.value || !stage.value) { return; }
+    const scrolled = document.fullscreenElement === wall.value ? wall.value.scrollTop : window.scrollY;
+    const above = stage.value.getBoundingClientRect().top + scrolled;
+    const height = window.innerHeight - above - (below.value?.offsetHeight ?? 0) - MARGIN;
+    const { columns, width } = largestTiles(count.value, stage.value.clientWidth, Math.max(MIN_HEIGHT, height));
     style.value = { "--tile": `${width}px`, maxWidth: `${columns * width + (columns - 1) * GAP + 1}px` };
   };
 
-  watch(count, fit);
+  watch([count, stage, below], fit, { flush: "post" });
   onMounted(() => {
-    if (typeof ResizeObserver !== "undefined" && element.value) {
+    // Its height changes with every row that comes or goes.
+    if (typeof ResizeObserver !== "undefined" && wall.value) {
       observer = new ResizeObserver(fit);
-      observer.observe(element.value);
+      observer.observe(wall.value);
     }
     window.addEventListener("resize", fit);
     document.addEventListener("fullscreenchange", fit);

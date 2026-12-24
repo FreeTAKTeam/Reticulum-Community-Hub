@@ -33,17 +33,20 @@
         </aside>
 
         <section class="panel registry-main">
-          <div class="panel-header">
+          <VideoWall v-if="activeTab === 'videos'">
+            <h2 class="panel-title">Video wall</h2>
+            <CosmicTabs v-model="activeTab" class="wall-tabs" :options="TABS" aria-label="Kinds of files" />
+          </VideoWall>
+          <div v-else class="panel-header">
             <div>
-              <div class="panel-title">{{ activeTabTitle }}</div>
-              <div class="panel-subtitle">{{ activeTab === "videos" ? "Live from the field" : "Metadata and Actions" }}</div>
+              <div class="panel-title">{{ activeTab === "files" ? "Files" : "Images" }}</div>
+              <div class="panel-subtitle">Metadata and Actions</div>
             </div>
             <CosmicTabs v-model="activeTab" :options="TABS" aria-label="Kinds of files" />
           </div>
 
-          <VideoWall v-if="activeTab === 'videos'" />
-          <LoadingSkeleton v-else-if="filesStore.loading" />
-          <div v-else>
+          <LoadingSkeleton v-if="activeTab !== 'videos' && filesStore.loading" />
+          <div v-else-if="activeTab !== 'videos'">
             <div v-if="activeTab === 'files'" class="card-grid">
               <div
                 v-for="(file, index) in pagedFiles"
@@ -216,7 +219,6 @@ const pagedImages = computed(() => {
 const filePageCount = computed(() => Math.max(1, Math.ceil(filesStore.files.length / filesPageSize)));
 const imagePageCount = computed(() => Math.max(1, Math.ceil(filesStore.images.length / imagesPageSize)));
 const totalEntries = computed(() => filesStore.files.length + filesStore.images.length);
-const activeTabTitle = computed(() => ({ files: "Files", images: "Images", videos: "Video Wall" })[activeTab.value]);
 
 const filePath = (id: string) => filesStore.fileRawUrl(id);
 const imagePath = (id: string) => filesStore.imageRawUrl(id);
