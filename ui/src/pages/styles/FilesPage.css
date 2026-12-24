@@ -62,6 +62,11 @@
   background: rgba(10, 20, 30, 0.6);
 }
 
+/* Also narrower than its videos, which then get smaller. */
+.registry-grid.registry-grid-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .wall-tabs {
   width: auto;
   padding-bottom: 0;
