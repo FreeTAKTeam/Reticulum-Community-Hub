@@ -1,6 +1,7 @@
 //! Registered R3V/1 streams, each with its publish key and last announced state.
 use super::super::{
-    Connection, TeamMemberRecord, decode_msgpack, sqlite_read_u64, sqlite_table_has_column,
+    Connection, RchCore, SubjectOperationRight, TeamMemberRecord, VIDEO_PUBLISH_OPERATION,
+    decode_msgpack, sqlite_command_reads::ReadSet, sqlite_read_u64, sqlite_table_has_column,
     sqlite_u64,
 };
 use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
@@ -21,13 +22,17 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
             absent_since INTEGER,
             device TEXT,
             operator_uid TEXT,
-            stopped INTEGER NOT NULL DEFAULT 0);",
+            stopped INTEGER NOT NULL DEFAULT 0,
+            phone TEXT,
+            keep_until INTEGER);",
     )?;
     // Older databases lack these.
     for (column, kind) in [
         ("device", "TEXT"),
         ("operator_uid", "TEXT"),
         ("stopped", "INTEGER NOT NULL DEFAULT 0"),
+        ("phone", "TEXT"),
+        ("keep_until", "INTEGER"),
     ] {
         if !sqlite_table_has_column(connection, "rch_video_streams", column)? {
             connection.execute_batch(&format!(
@@ -36,6 +41,22 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
         }
     }
     Ok(())
+}
+
+/// The phone that asked for a stream, and until when the hub keeps it for
+/// that phone while nothing arrives.
+#[derive(Clone, PartialEq, Eq)]
+pub struct VideoPhone {
+    pub destination: String,
+    pub keep_until: u64,
+}
+
+/// A phone of a team, as the member that an operator knows.
+#[derive(Debug, PartialEq, Eq)]
+pub struct VideoPublisher {
+    pub member_uid: String,
+    /// Holds [`VIDEO_PUBLISH_OPERATION`].
+    pub allowed: bool,
 }
 
 /// Times are Unix seconds.
@@ -52,6 +73,8 @@ pub struct VideoStreamRow {
     pub operator_uid: Option<String>,
     /// The operator closed it: nobody may send it until it is started again.
     pub stopped: bool,
+    /// None for a stream that an operator registered.
+    pub phone: Option<VideoPhone>,
     pub created_at: u64,
     pub tracker: StreamTracker,
 }
@@ -67,7 +90,7 @@ impl VideoStreamRow {
     }
 }
 
-const COLUMNS: &str = "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since,device,operator_uid,stopped";
+const COLUMNS: &str = "stream_id,publish_key,name,team_uid,object_id,created_at,revision,started_at,absent_since,device,operator_uid,stopped,phone,keep_until";
 
 fn read_optional_u64(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64>> {
     match row.get_ref(index)? {
@@ -78,6 +101,8 @@ fn read_optional_u64(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<u64
 
 fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
     let absent_since = read_optional_u64(row, 8)?;
+    let keep_until = read_optional_u64(row, 13)?;
+    let phone: Option<String> = row.get(12)?;
     Ok(VideoStreamRow {
         stream_id: row.get(0)?,
         publish_key: row.get(1)?,
@@ -88,6 +113,10 @@ fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
         device: row.get(9)?,
         operator_uid: row.get(10)?,
         stopped: row.get(11)?,
+        phone: phone.map(|destination| VideoPhone {
+            destination,
+            keep_until: keep_until.unwrap_or(0),
+        }),
         tracker: StreamTracker {
             revision: row.get(6)?,
             live: read_optional_u64(row, 7)?.map(|started_at| LiveStream {
@@ -101,13 +130,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<VideoStreamRow> {
 impl RchSqliteStore {
     /// Every registered stream, oldest first.
     pub fn video_streams(&self) -> Result<Vec<VideoStreamRow>, RchCoreError> {
-        let mut statement = self.connection.prepare(&format!(
-            "SELECT {COLUMNS} FROM rch_video_streams ORDER BY created_at,stream_id"
-        ))?;
-        let rows = statement
-            .query_map([], read)?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        list(&self.connection)
     }
 
     pub fn video_stream(
@@ -126,29 +149,18 @@ impl RchSqliteStore {
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let count: usize =
-            transaction.query_row("SELECT COUNT(*) FROM rch_video_streams", [], |r| {
-                super::super::sqlite_read_usize(r, 0)
-            })?;
-        if count >= limit {
-            return Ok(false);
-        }
-        transaction.execute(
-            "INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,object_id,created_at,revision,device,operator_uid) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-            params![
-                row.stream_id,
-                row.publish_key,
-                row.name,
-                row.team_uid,
-                row.object_id,
-                sqlite_u64(row.created_at)?,
-                row.tracker.revision,
-                row.device,
-                row.operator_uid
-            ],
-        )?;
+        let inserted = insert(&transaction, row, limit)?;
         transaction.commit()?;
-        Ok(true)
+        Ok(inserted)
+    }
+
+    /// None when no phone of the team has this destination, or it is banned.
+    pub fn video_publisher(
+        &self,
+        destination: &str,
+        team_uid: &str,
+    ) -> Result<Option<VideoPublisher>, RchCoreError> {
+        publisher(&self.connection, destination, team_uid)
     }
 
     /// The name to show for a stream's operator; none for someone unknown.
@@ -167,6 +179,76 @@ impl RchSqliteStore {
     }
 }
 
+fn insert(
+    connection: &Connection,
+    row: &VideoStreamRow,
+    limit: usize,
+) -> Result<bool, RchCoreError> {
+    let count: usize = connection.query_row("SELECT COUNT(*) FROM rch_video_streams", [], |r| {
+        super::super::sqlite_read_usize(r, 0)
+    })?;
+    if count >= limit {
+        return Ok(false);
+    }
+    let phone = row.phone.as_ref();
+    connection.execute(
+        "INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,object_id,created_at,revision,device,operator_uid,phone,keep_until) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+        params![
+            row.stream_id,
+            row.publish_key,
+            row.name,
+            row.team_uid,
+            row.object_id,
+            sqlite_u64(row.created_at)?,
+            row.tracker.revision,
+            row.device,
+            row.operator_uid,
+            phone.map(|phone| &phone.destination),
+            phone.map(|phone| sqlite_u64(phone.keep_until)).transpose()?
+        ],
+    )?;
+    Ok(true)
+}
+
+/// Reads the current rows, so a right or a membership that was withdrawn a
+/// moment ago no longer counts. A denial wins over a grant.
+fn publisher(
+    connection: &Connection,
+    destination: &str,
+    team_uid: &str,
+) -> Result<Option<VideoPublisher>, RchCoreError> {
+    let mut read = ReadSet::new(connection);
+    read.recipients(None, Some(team_uid))?;
+    let member = RchCore::from_snapshot(read.snapshot)?.rem_team_member(destination, team_uid);
+    let Some((member_uid, identity)) = member else {
+        return Ok(None);
+    };
+    let mut statement = connection.prepare_cached(
+        "SELECT payload FROM rch_subject_operation_rights WHERE operation=?1 AND scope_type='global' AND ((subject_type='team_member' AND subject_id=?2) OR (subject_type='identity' AND subject_id IN (?3,?4)))",
+    )?;
+    let rights = statement
+        .query_map(
+            [VIDEO_PUBLISH_OPERATION, &member_uid, &identity, destination],
+            |row| row.get::<_, Vec<u8>>(0),
+        )?
+        .map(|payload| Ok(decode_msgpack::<SubjectOperationRight>(&payload?)?.granted))
+        .collect::<Result<Vec<_>, RchCoreError>>()?;
+    Ok(Some(VideoPublisher {
+        member_uid,
+        allowed: !rights.is_empty() && rights.into_iter().all(|granted| granted),
+    }))
+}
+
+fn list(connection: &Connection) -> Result<Vec<VideoStreamRow>, RchCoreError> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT {COLUMNS} FROM rch_video_streams ORDER BY created_at,stream_id"
+    ))?;
+    let rows = statement
+        .query_map([], read)?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
 fn find(
     connection: &Connection,
     stream_id: [u8; 8],
@@ -182,11 +264,46 @@ fn find(
 
 /// Part of a transaction, so that a change and its announcement are kept together.
 impl RchCommandTransaction<'_> {
+    pub fn video_streams(&self) -> Result<Vec<VideoStreamRow>, RchCoreError> {
+        list(&self.transaction)
+    }
+
     pub fn video_stream(
         &self,
         stream_id: &[u8; 8],
     ) -> Result<Option<VideoStreamRow>, RchCoreError> {
         find(&self.transaction, *stream_id)
+    }
+
+    /// As [`RchSqliteStore::insert_video_stream`].
+    pub fn insert_video_stream(
+        &self,
+        row: &VideoStreamRow,
+        limit: usize,
+    ) -> Result<bool, RchCoreError> {
+        insert(&self.transaction, row, limit)
+    }
+
+    /// As [`RchSqliteStore::video_publisher`].
+    pub fn video_publisher(
+        &self,
+        destination: &str,
+        team_uid: &str,
+    ) -> Result<Option<VideoPublisher>, RchCoreError> {
+        publisher(&self.transaction, destination, team_uid)
+    }
+
+    /// Changes nothing for a stream that no phone asked for.
+    pub fn keep_video_stream(
+        &self,
+        stream_id: &[u8; 8],
+        keep_until: u64,
+    ) -> Result<(), RchCoreError> {
+        self.transaction.execute(
+            "UPDATE rch_video_streams SET keep_until=?2 WHERE stream_id=?1 AND phone IS NOT NULL",
+            params![stream_id, sqlite_u64(keep_until)?],
+        )?;
+        Ok(())
     }
 
     /// Closes or opens a stream for its publisher, and returns it as it is now.
@@ -261,6 +378,10 @@ mod tests {
             device: (id == 1).then(|| "drone".into()),
             operator_uid: (id == 1).then(|| "member".into()),
             stopped: false,
+            phone: (id == 3).then(|| VideoPhone {
+                destination: "phone".into(),
+                keep_until: 700,
+            }),
             tracker: StreamTracker::default(),
         }
     }
@@ -294,6 +415,8 @@ mod tests {
                 "ALTER TABLE rch_video_streams DROP COLUMN device;
                  ALTER TABLE rch_video_streams DROP COLUMN operator_uid;
                  ALTER TABLE rch_video_streams DROP COLUMN stopped;
+                 ALTER TABLE rch_video_streams DROP COLUMN phone;
+                 ALTER TABLE rch_video_streams DROP COLUMN keep_until;
                  INSERT INTO rch_video_streams(stream_id,publish_key,name,team_uid,created_at,revision)
                  VALUES(X'0202020202020202','key-2','Drone 1','team',2,0);",
             )
@@ -359,6 +482,27 @@ mod tests {
         assert!(save(tracker(2, false), tracker(3, true)));
         let unknown = unit.set_video_stream_stopped(&[9; 8], true);
         assert!(unknown.expect("set").is_none());
+    }
+
+    #[test]
+    fn a_phone_and_its_time_are_kept_with_its_stream() {
+        let mut store = store();
+        let unit = store.begin_r3akt_command().expect("begin");
+        assert!(unit.insert_video_stream(&row(2), 2).expect("insert"));
+        assert!(unit.insert_video_stream(&row(3), 2).expect("insert"));
+        assert!(!unit.insert_video_stream(&row(4), 2).expect("full"));
+        assert!(unit.video_stream(&[3; 8]).expect("get") == Some(row(3)));
+        for id in [2, 3] {
+            unit.keep_video_stream(&[id; 8], 900).expect("keep");
+        }
+        let kept = |id| {
+            unit.video_stream(&[id; 8])
+                .expect("get")
+                .expect("row")
+                .phone
+        };
+        assert_eq!(kept(3).map(|phone| phone.keep_until), Some(900));
+        assert!(kept(2).is_none(), "an operator's stream has no time");
     }
 
     #[test]

@@ -23,6 +23,8 @@ export interface VideoStream {
   startedAt: number | null;
   /** The operator closed it: its device is refused. */
   stopped: boolean;
+  /** Its operator started it from a phone, over LXMF. */
+  fromPhone: boolean;
   media: VideoMedia | null;
 }
 
@@ -68,6 +70,7 @@ const decodeStream = (value: unknown): VideoStream => {
     live: value.live,
     startedAt: count(value.startedAt),
     stopped: value.stopped === true,
+    fromPhone: value.fromPhone === true,
     media: decodeMedia(value.media)
   };
 };

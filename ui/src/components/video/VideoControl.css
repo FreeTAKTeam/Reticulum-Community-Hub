@@ -63,6 +63,26 @@
   }
 }
 
+.control-side {
+  display: grid;
+  gap: var(--cui-space-6);
+}
+
+.control-sender {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cui-space-4);
+}
+
+.control-sender span {
+  overflow-wrap: anywhere;
+}
+
+.control-sender .cui-btn {
+  min-height: 2.75rem;
+}
+
 .control-header {
   display: flex;
   align-items: center;

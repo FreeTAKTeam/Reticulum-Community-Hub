@@ -19,7 +19,7 @@ vi.mock("./VideoTile.vue", () => ({ default: defineComponent({
 
 const stream = (id: number, live = true): VideoStream => ({
   streamId: `id-${id}`, name: `Video ${id}`, teamColor: "YELLOW", device: "binox", operatorName: "Ana", live, startedAt: 1,
-  stopped: false, media: null
+  stopped: false, fromPhone: false, media: null
 });
 const answer = (streams: VideoStream[], rest = {}) =>
   ({ enabled: true, playback: true, serverError: "", serverVersion: "v1.23.0", maxStreams: 32, streams, ...rest });

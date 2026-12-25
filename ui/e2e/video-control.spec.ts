@@ -7,6 +7,7 @@ interface Stream { streamId: string; name: string; device: string | null; live: 
 class Hub {
   settings = { apiUrl: "", webrtcUrl: "", publishUrl: "" };
   streams: Stream[] = [];
+  senders: string[] = [];
 
   async open(page: Page) {
     await page.route("**/*", async (route) => {
@@ -30,9 +31,14 @@ class Hub {
       "/api/r3akt/setup/status": { setup_required: false },
       "/Status": { status: "ok" }, "/File": [], "/Image": [],
       "/api/r3akt/teams": [{ uid: YELLOW, color: "YELLOW" }],
-      "/api/r3akt/team-members": [{ uid: "ana", callsign: "Ana" }]
+      "/api/r3akt/team-members": [{ uid: "ana", callsign: "Ana", team_uid: YELLOW }]
     };
     if (path in fixed) { return fixed[path]; }
+    if (path === "/api/r3akt/rights/grants") {
+      if (method === "GET") { return this.senders.map((id) => ({ subject_type: "team_member", subject_id: id, granted: true })); }
+      this.senders = method === "PUT" ? [body().subject_id] : [];
+      return {};
+    }
     if (path === "/Video/Server/Test") { return { version: "v1.23.0", problems: [] }; }
     if (path === "/Video/Server") {
       if (method === "PUT") { Object.assign(this.settings, body()); }
@@ -113,6 +119,12 @@ test("the operator sets up a server, and adds, stops, starts and removes a video
   await expect(control.locator("dd").first()).toHaveText("1 of 3");
   await expect(control.getByRole("button", { name: "Start Binox north" })).toBeVisible();
 
+  const rights = control.getByRole("form", { name: "Videos from REM" });
+  await expect(rights.getByText("Nobody yet.")).toBeVisible();
+  await rights.getByLabel("Person").selectOption({ label: "Ana · Yellow team" });
+  await rights.getByRole("button", { name: "Give the right" }).click();
+  await expect(rights.getByRole("button", { name: "Take back from Ana · Yellow team" })).toBeVisible();
+
   for (const [width, height] of [[1600, 1000], [1280, 800], [768, 1024], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const menu = page.getByRole("button", { name: "Collapse navigation" });
@@ -120,6 +132,8 @@ test("the operator sets up a server, and adds, stops, starts and removes a video
     await page.waitForTimeout(400);
     await picture(page, info, `control-${width}`);
   }
+  await rights.getByRole("button", { name: "Take back from Ana · Yellow team" }).click();
+  await expect(rights.getByText("Nobody yet.")).toBeVisible();
   await control.getByRole("button", { name: "Remove Night watch" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
   await expect(control.getByRole("listitem", { name: "Night watch" })).toHaveCount(0);

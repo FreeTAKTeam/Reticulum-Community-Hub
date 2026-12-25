@@ -18,7 +18,7 @@ it("reads what the wall shows and leaves the rest", async () => {
   vi.mocked(get).mockResolvedValue({ enabled: true, playback: true, server: { reachable: false, error: "refused", version: "v1.23.0" }, maxStreams: 32, items: [stream, { ...stream, live: false, media: null, stopped: true }] });
   const read = {
     streamId: "0102030405060708", name: "Drone 1", teamColor: "DARK_BLUE", device: "drone",
-    operatorName: "Ana", live: true, startedAt: 1798081951, stopped: false, media: stream.media
+    operatorName: "Ana", live: true, startedAt: 1798081951, stopped: false, fromPhone: false, media: stream.media
   };
   await expect(videoOverview()).resolves.toEqual({
     enabled: true, playback: true, serverError: "refused", serverVersion: "v1.23.0", maxStreams: 32,

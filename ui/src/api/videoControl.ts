@@ -1,4 +1,4 @@
-import { del, get, post, put } from "./client";
+import { del, get, post, put, request } from "./client";
 import { endpoints } from "./endpoints";
 import { record } from "./video";
 
@@ -79,4 +79,29 @@ export const testVideoServer = async (settings: VideoServerSettings): Promise<Vi
   const response = await post<unknown>(`${endpoints.videoServer}/Test`, settings);
   if (!record(response)) { throw invalid(); }
   return { version: string(response.version) || null, problems: strings(response.problems) };
+};
+
+/** Lets one person start a video from a phone. */
+const SEND_RIGHT = { operation: "mission.video.publish", scope_type: "global" };
+
+/** Whom an operator gave the right: a team member, or an identity. */
+export interface VideoSender {
+  type: string;
+  id: string;
+}
+
+const grant = ({ type, id }: VideoSender) => ({ ...SEND_RIGHT, subject_type: type, subject_id: id });
+
+export const videoSenders = async (): Promise<VideoSender[]> => {
+  const response = await get<unknown>(`${endpoints.r3aktRightsGrants}?${new URLSearchParams(SEND_RIGHT)}`);
+  if (!Array.isArray(response)) { throw invalid(); }
+  return response.filter(record).filter(({ granted }) => granted === true)
+    .map(({ subject_type, subject_id }) => ({ type: string(subject_type), id: string(subject_id) }));
+};
+export const allowVideoSender = async (sender: VideoSender): Promise<void> => {
+  await put<unknown>(endpoints.r3aktRightsGrants, grant(sender));
+};
+/** Ends the videos that the person sends. */
+export const withdrawVideoSender = async (sender: VideoSender): Promise<void> => {
+  await request<unknown>(endpoints.r3aktRightsGrants, { method: "DELETE", body: grant(sender) });
 };

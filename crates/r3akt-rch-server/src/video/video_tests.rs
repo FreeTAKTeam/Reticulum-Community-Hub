@@ -20,6 +20,8 @@ use super::worker::run_pass;
 use super::*;
 
 mod control;
+mod phone;
+mod phone_sends;
 
 const TEAM: &str = r3akt_profile_rch::teams::CANONICAL_TEAMS[0].0;
 const KEY: &str = "test-api-key";

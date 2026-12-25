@@ -232,7 +232,7 @@ pub(super) fn apply_with_store(
                                     event.event_type == "bootstrap_message",
                                     &mut published,
                                     &mut telemetry,
-                                    state.outbound_identity_allowlist.as_deref(),
+                                    state,
                                 )?;
                             }
                         }

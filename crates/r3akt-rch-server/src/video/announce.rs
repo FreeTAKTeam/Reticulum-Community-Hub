@@ -60,6 +60,24 @@ pub(super) fn remove(state: &AppState, stream_id: [u8; 8]) -> Result<Option<Clos
     close(state, |unit| unit.delete_video_stream(&stream_id))
 }
 
+/// As [`remove`], for a stream that is still as the caller wants it.
+pub(super) fn remove_if(
+    state: &AppState,
+    stream_id: [u8; 8],
+    wanted: impl FnOnce(&VideoStreamRow) -> bool,
+) -> Result<Option<Closed>, ApiError> {
+    close(state, |unit| {
+        if unit
+            .video_stream(&stream_id)?
+            .is_some_and(|stream| wanted(&stream))
+        {
+            unit.delete_video_stream(&stream_id)
+        } else {
+            Ok(None)
+        }
+    })
+}
+
 /// Stops a stream, and queues its end if it was live. None when it is unknown.
 pub(super) fn stop(state: &AppState, stream_id: [u8; 8]) -> Result<Option<Closed>, ApiError> {
     close(state, |unit| {
@@ -158,7 +176,7 @@ fn team_messages(
 }
 
 /// The REM phones of the stream's team, without banned ones.
-fn team(
+pub(crate) fn team(
     unit: &mut RchCommandTransaction<'_>,
     stream: &VideoStreamRow,
 ) -> Result<BTreeSet<String>, ApiError> {

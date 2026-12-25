@@ -35,6 +35,22 @@ impl RchCore {
         BTreeSet::from_iter(self.team_destinations_except(team_uid, None, None))
     }
 
+    /// The member behind one of [`Self::rem_team_destinations`], as its UID and identity.
+    pub(super) fn rem_team_member(
+        &self,
+        destination: &str,
+        team_uid: &str,
+    ) -> Option<(String, String)> {
+        let teams = HashSet::from([team_uid.to_string()]);
+        self.durable_team_directory_members(&teams, None, None, &HashMap::new(), 0)
+            .into_iter()
+            .find(|member| member["destination_hash"] == destination)
+            .and_then(|member| {
+                let text = |name: &str| member[name].as_str().map(str::to_string);
+                Some((text("team_member_uid")?, text("identity")?))
+            })
+    }
+
     fn team_destinations_except(
         &self,
         team_uid: &str,

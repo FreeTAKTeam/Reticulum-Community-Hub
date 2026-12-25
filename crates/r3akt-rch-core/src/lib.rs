@@ -51,7 +51,8 @@ mod sqlite_roster;
 mod sqlite_settings;
 mod sqlite_values;
 pub use sqlite_commands::{
-    CommandDelta, LibraryRppPackage, MarkerPictureRow, RchCommandTransaction, VideoStreamRow,
+    CommandDelta, LibraryRppPackage, MarkerPictureRow, RchCommandTransaction, VideoPhone,
+    VideoPublisher, VideoStreamRow,
 };
 pub use sqlite_marker_idempotency::MarkerCreation;
 pub use sqlite_operation_rights::OperationRightMutation;
@@ -110,6 +111,10 @@ pub struct RchRoleBundleDefinition {
     pub needs: &'static [&'static str],
     pub operations: &'static [&'static str],
 }
+
+/// Lets one person start a video from a phone. In no role bundle, because each
+/// video takes a part of the hub's bandwidth: an operator gives it by name.
+pub const VIDEO_PUBLISH_OPERATION: &str = "mission.video.publish";
 
 const MISSION_READONLY_OPERATION_LIST: &[&str] = &[
     "checklist.join",
@@ -10031,6 +10036,10 @@ pub fn is_supported_mission_command(command_type: &str) -> bool {
             | "mission.library.item.get"
             | "mission.library.item.fetch"
             | "mission.library.item.link"
+            | "mission.video.list"
+            | "mission.video.play"
+            | "mission.video.publish"
+            | "mission.video.unpublish"
             | "mission.marker.create"
             | "mission.marker.position.patch"
             | "mission.marker.patch"
@@ -10162,7 +10171,10 @@ pub fn required_capability(command_type: &str) -> Option<&'static str> {
         "mission.marker.list"
         | "mission.library.list"
         | "mission.library.item.get"
-        | "mission.library.item.fetch" => Some("mission.content.read"),
+        | "mission.library.item.fetch"
+        | "mission.video.list"
+        | "mission.video.play" => Some("mission.content.read"),
+        "mission.video.publish" | "mission.video.unpublish" => Some(VIDEO_PUBLISH_OPERATION),
         "mission.marker.create"
         | "mission.library.item.link"
         | "mission.marker.position.patch"
@@ -12049,6 +12061,7 @@ pub fn rch_operation_definitions() -> Vec<&'static str> {
         "mission.registry.status.write",
         "mission.registry.team.read",
         "mission.registry.team.write",
+        VIDEO_PUBLISH_OPERATION,
         "mission.zone.delete",
         "mission.zone.read",
         "mission.zone.write",

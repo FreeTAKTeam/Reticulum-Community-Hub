@@ -292,6 +292,7 @@ const operationSegmentAliases: Record<string, string> = {
   leave: "Leave",
   subscribe: "Subscribe",
   upload: "Upload",
+  video: "Video",
   publish: "Publish",
   asset: "Asset",
   skill: "Skill",

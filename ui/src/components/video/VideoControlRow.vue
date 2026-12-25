@@ -3,7 +3,7 @@
     <span class="row-device" aria-hidden="true" v-html="deviceIcon(stream)"></span>
     <div class="row-names">
       <strong>{{ stream.name }}</strong>
-      <span>{{ [deviceLabel(stream), videoOperator(stream)].filter(Boolean).join(" · ") }}</span>
+      <span>{{ [deviceLabel(stream), videoOperator(stream), stream.fromPhone && "From REM"].filter(Boolean).join(" · ") }}</span>
     </div>
     <div class="row-state">
       <CosmicBadge :tone="look.tone">{{ look.word }}</CosmicBadge>

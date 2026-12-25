@@ -50,7 +50,10 @@
           <WallNotice v-else title="No videos yet">Add one for each drone, binoculars or camera.</WallNotice>
         </section>
 
-        <VideoServerForm :live-count="live.length" @saved="refresh" />
+        <div class="control-side">
+          <VideoServerForm :live-count="live.length" @saved="refresh" />
+          <VideoSenders v-if="overview.enabled" />
+        </div>
       </div>
     </template>
 
@@ -58,8 +61,10 @@
 
     <BaseModal :open="removing !== null" :title="`Remove ${removing?.name}?`" size="sm" @close="removing = null">
       <p class="control-question">
-        {{ removing?.live ? "The video ends now. " : "" }}The device's address and key stop working for good. To use it
-        again, add it as a new video.
+        {{ removing?.live ? "The video ends now. " : "" }}The device's address and key stop working for good.
+        {{ removing?.fromPhone
+          ? "The phone can start a new video. To keep it out, use Stop, or take back the person's right."
+          : "To use it again, add it as a new video." }}
       </p>
       <template #footer>
         <div class="control-actions">
@@ -84,6 +89,7 @@ import { useToastStore } from "../../stores/toasts";
 import type { CosmicTone } from "../../types/cosmic-ui";
 import AddVideoModal from "./AddVideoModal.vue";
 import VideoControlRow from "./VideoControlRow.vue";
+import VideoSenders from "./VideoSenders.vue";
 import VideoServerForm from "./VideoServerForm.vue";
 import WallNotice from "./WallNotice.vue";
 import { bitrate } from "./video-labels";

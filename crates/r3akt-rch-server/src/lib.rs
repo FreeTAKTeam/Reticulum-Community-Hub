@@ -9181,6 +9181,10 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "topic.subscriber.delete",
     "mission.message.send",
     "PublishMessage",
+    "mission.video.list",
+    "mission.video.play",
+    "mission.video.publish",
+    "mission.video.unpublish",
 ];
 
 const CHECKLIST_SYNC_COMMANDS: &[&str] = &[

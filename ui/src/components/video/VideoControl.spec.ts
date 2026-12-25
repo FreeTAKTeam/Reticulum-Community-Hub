@@ -10,13 +10,14 @@ vi.mock("../../api/client", () => ({ get: vi.fn() }));
 vi.mock("../../api/video", () => ({ videoOverview: vi.fn() }));
 vi.mock("../../api/videoControl", () => ({
   addVideo: vi.fn(), removeVideo: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(),
-  videoServer: vi.fn(), saveVideoServer: vi.fn(), testVideoServer: vi.fn()
+  videoServer: vi.fn(), saveVideoServer: vi.fn(), testVideoServer: vi.fn(),
+  videoSenders: vi.fn(), allowVideoSender: vi.fn(), withdrawVideoSender: vi.fn()
 }));
 
 const media = { viewers: 2, bitrate: 2_100_000, codec: "H264", width: 1280, height: 720, recording: false };
 const stream = (id: number, rest: Partial<VideoStream> = {}): VideoStream => ({
   streamId: `id-${id}`, name: `Drone ${id}`, teamColor: "YELLOW", device: "drone", operatorName: "Ana",
-  live: true, startedAt: 1798081951, stopped: false, media, ...rest
+  live: true, startedAt: 1798081951, stopped: false, fromPhone: false, media, ...rest
 });
 const idle = { live: false, media: null, startedAt: null };
 const settings = { apiUrl: "http://127.0.0.1:9997", webrtcUrl: "http://127.0.0.1:8889", publishUrl: "" };
@@ -54,6 +55,8 @@ beforeEach(() => {
   localStorage.clear();
   setActivePinia(createPinia());
   vi.mocked(control.videoServer).mockResolvedValue({ settings, fixed: [], canSave: true });
+  vi.mocked(control.videoSenders).mockResolvedValue([]);
+  vi.mocked(get).mockResolvedValue([]);
   host = document.createElement("div");
   document.body.appendChild(host);
 });
@@ -155,4 +158,41 @@ it("warns before a new server address ends live videos", async () => {
   expect(host.textContent).not.toContain("ends the live videos");
   await fill("video-apiUrl", "https://video.example.org");
   expect(host.textContent).toContain("ends the live videos");
+});
+
+it("gives and takes back the right to start a video from REM", async () => {
+  vi.mocked(get).mockImplementation(async (path) => path.endsWith("teams")
+    ? [{ uid: "team", color: "YELLOW" }]
+    : [{ uid: "ana", callsign: "Ana", team_uid: "team" }, { uid: "ben", display_name: "Ben" }]);
+  const ana = { type: "team_member", id: "ana" };
+  show([]);
+  await mount();
+  const panel = () => host.querySelector("[aria-label='Videos from REM']")?.textContent ?? "";
+  expect(panel()).toContain("Nobody yet");
+  expect(button("Give the right").disabled).toBe(true);
+
+  vi.mocked(control.videoSenders).mockResolvedValue([ana]);
+  await fill("video-sender", "ana");
+  await press("Give the right");
+  expect(control.allowVideoSender).toHaveBeenCalledWith(ana);
+  expect(button("Take back from Ana · Yellow team")).toBeTruthy();
+  // Someone who has it is no longer offered.
+  expect([...document.querySelectorAll("#video-sender option")].map((option) => option.textContent?.trim()))
+    .toEqual(["Choose a person", "Ben"]);
+
+  vi.mocked(control.withdrawVideoSender).mockRejectedValueOnce(new Error("The hub is locked."));
+  await press("Take back from Ana · Yellow team");
+  expect(panel()).toContain("The hub is locked.");
+  vi.mocked(control.videoSenders).mockResolvedValue([]);
+  await press("Take back from Ana · Yellow team");
+  expect(control.withdrawVideoSender).toHaveBeenLastCalledWith(ana);
+  expect(panel()).toContain("Nobody yet");
+});
+
+it("says how to keep out a phone whose video is removed", async () => {
+  show([stream(1, { fromPhone: true })]);
+  await mount();
+  expect(row("Drone 1")).toContain("From REM");
+  await press("Remove Drone 1");
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("The phone can start a new video.");
 });

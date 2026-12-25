@@ -49,7 +49,7 @@ fn accepted_envelope_survives_a_later_rejected_command_in_same_input() {
             false,
             &mut published,
             &mut telemetry,
-            None,
+            &AppState::default(),
         )
         .unwrap();
     }

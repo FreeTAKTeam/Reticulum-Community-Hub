@@ -22,7 +22,7 @@ use super::{VideoService, announce, fixed_hex, new_key, unix_now};
 use crate::sqlite_read_helpers::run_sqlite_read_blocking;
 use crate::{ApiError, AppState, with_required_core_store_write};
 
-const MAX_STREAMS: usize = 32;
+pub(super) const MAX_STREAMS: usize = 32;
 /// What a stream can come from, as the video wall names it.
 const DEVICES: [&str; 4] = ["drone", "binox", "nightVision", "camera"];
 /// Where `MediaMTX` asks for access.
@@ -46,12 +46,12 @@ pub(crate) fn media_routes() -> Router<AppState> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct NewStream {
-    name: String,
-    team_uid: String,
-    object_id: Option<String>,
-    device: Option<String>,
-    operator_uid: Option<String>,
+pub(super) struct NewStream {
+    pub name: String,
+    pub team_uid: String,
+    pub object_id: Option<String>,
+    pub device: Option<String>,
+    pub operator_uid: Option<String>,
 }
 
 async fn list(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -193,7 +193,7 @@ fn unknown() -> ApiError {
     ApiError::NotFound("video stream not found".into())
 }
 
-fn new_row(input: NewStream) -> Result<VideoStreamRow, ApiError> {
+pub(super) fn new_row(input: NewStream) -> Result<VideoStreamRow, ApiError> {
     if !is_canonical_team_uid(&input.team_uid) {
         return Err(ApiError::Unprocessable("teamUid is not a team".into()));
     }
@@ -235,6 +235,7 @@ fn new_row(input: NewStream) -> Result<VideoStreamRow, ApiError> {
         device: input.device,
         operator_uid: input.operator_uid,
         stopped: false,
+        phone: None,
         created_at,
         tracker: StreamTracker::default(),
     })
@@ -263,9 +264,16 @@ fn stream_json(row: &VideoStreamRow) -> Value {
         "createdAt": row.created_at,
         "live": live.is_some(),
         "stopped": row.stopped,
+        "fromPhone": row.phone.is_some(),
         "startedAt": live.map(|live| live.started_at),
         "revision": row.tracker.revision,
     })
+}
+
+/// The whole address, with the key. None when the hub has no publish address.
+pub(super) fn own_publish_url(video: &VideoService, row: &VideoStreamRow) -> Option<String> {
+    let base = video.publish_address.as_ref()?;
+    Some(publish_url(base, row.stream_id, &row.publish_key))
 }
 
 fn publish_json(video: &VideoService, row: &VideoStreamRow) -> Value {
@@ -273,10 +281,7 @@ fn publish_json(video: &VideoService, row: &VideoStreamRow) -> Value {
         "path": stream_path(row.stream_id),
         "user": USER,
         "key": row.publish_key,
-        "url": video
-            .publish_address
-            .as_ref()
-            .map(|base| publish_url(base, row.stream_id, &row.publish_key)),
+        "url": own_publish_url(video, row),
     })
 }
 
@@ -317,7 +322,7 @@ pub(crate) fn openapi_streams() -> Value {
     json!({
         "get": {
             "summary": "Registered video streams, whether each is live or stopped, and the state of the video server.",
-            "responses": {"200": {"description": "Streams without their publish keys. enabled is false when no video server is configured, and playback is false when it can't be watched through this hub. media holds the viewers, bitrate in bits per second, codec, size and recording state of a live stream."}}
+            "responses": {"200": {"description": "Streams without their publish keys. fromPhone marks one that a phone asked for over LXMF. enabled is false when no video server is configured, and playback is false when it can't be watched through this hub. media holds the viewers, bitrate in bits per second, codec, size and recording state of a live stream."}}
         },
         "post": {
             "summary": "Register a video stream and get the address and key to publish it with.",

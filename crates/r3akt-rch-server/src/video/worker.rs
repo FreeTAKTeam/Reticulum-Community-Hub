@@ -16,34 +16,44 @@ const POLL_INTERVAL: Duration = Duration::from_secs(3);
 /// A shorter time between two looks gives no useful bitrate.
 const SHORTEST_MEASURE: Duration = Duration::from_secs(2);
 
-/// Runs until the process exits, and rests while video is off.
+/// Follows the media server and answers the phones that watch or send. Runs
+/// until the process exits, and rests while video is off.
 pub fn spawn_video_worker(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        loop {
-            if let Some(video) = state.video.service()
-                && !runtime_shutdown_requested(&state)
-            {
-                let pass_state = state.clone();
-                let pass = tokio::task::spawn_blocking(move || run_pass(&pass_state, &video));
-                if let Err(error) = pass.await {
-                    eprintln!("video worker pass failed: {error}");
-                }
-            }
-            let next = async {
-                tokio::select! {
-                    () = state.video.changed.notified() => {}
-                    () = tokio::time::sleep(POLL_INTERVAL) => {}
-                }
-            };
-            if !state.runtime_exit.until(next).await {
-                break;
+        let phones = super::phone::answer_phones(state.clone());
+        tokio::join!(follow_server(state), phones);
+    })
+}
+
+async fn follow_server(state: AppState) {
+    loop {
+        if let Some(video) = state.video.service()
+            && !runtime_shutdown_requested(&state)
+        {
+            let pass_state = state.clone();
+            let pass = tokio::task::spawn_blocking(move || run_pass(&pass_state, &video));
+            if let Err(error) = pass.await {
+                eprintln!("video worker pass failed: {error}");
             }
         }
-    })
+        let next = async {
+            tokio::select! {
+                () = state.video.changed.notified() => {}
+                () = tokio::time::sleep(POLL_INTERVAL) => {}
+            }
+        };
+        if !state.runtime_exit.until(next).await {
+            break;
+        }
+    }
 }
 
 /// One comparison of the hub's list with the media server.
 pub(super) fn run_pass(state: &AppState, video: &VideoService) {
+    // Before the comparison, which then takes away their paths.
+    if let Err(error) = super::phone::follow_phones(state) {
+        eprintln!("{error}");
+    }
     let result = registered_streams(state).and_then(|streams| {
         // Without its path a stream ends at once, and its device is refused.
         let wanted = streams

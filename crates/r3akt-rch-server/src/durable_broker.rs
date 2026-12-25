@@ -345,6 +345,7 @@ pub(super) fn bound_presentation(messages: &mut Vec<OutboundMessageRecord>) {
     }
 }
 
+pub(crate) mod answer;
 mod application;
 mod chat_presentation;
 mod envelope;
@@ -416,6 +417,7 @@ pub(crate) fn apply_inbound_messages_for_test(
 mod tests;
 
 mod telemetry_collector;
+mod video;
 
 #[cfg(test)]
 mod telemetry_compatibility_tests;

@@ -2,6 +2,7 @@
 //! The shared `r3akt-video` crate controls `MediaMTX` and owns the rules; this
 //! module adds what is RCH's own. See `docs/video-server.md`.
 mod announce;
+mod phone;
 mod playback;
 mod routes;
 mod settings;
@@ -19,7 +20,8 @@ use rand_core::{OsRng, RngCore as _};
 use serde::Serialize;
 
 use super::{ApiError, AppState};
-pub(super) use announce::still_current;
+pub(super) use announce::{still_current, team};
+pub(super) use phone::{Asked, PhoneRequest};
 pub(super) use playback::{openapi_play, openapi_stop, playback_routes};
 pub(super) use routes::{
     media_routes, openapi_start_stream, openapi_stop_stream, openapi_stream, openapi_streams,
@@ -37,6 +39,7 @@ pub(super) struct Video {
     changed: tokio::sync::Notify,
     /// None while no media server is configured.
     service: RwLock<Option<Arc<VideoService>>>,
+    phones: phone::PhoneQueue,
 }
 
 impl Default for Video {
@@ -45,6 +48,7 @@ impl Default for Video {
             hub_key: new_key(),
             changed: tokio::sync::Notify::new(),
             service: RwLock::default(),
+            phones: phone::PhoneQueue::default(),
         }
     }
 }
