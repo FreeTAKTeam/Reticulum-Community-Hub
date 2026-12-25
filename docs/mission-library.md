@@ -42,6 +42,10 @@ Each mission is authorized through RCH's own command rules (`mission_command_rej
 TEAM scope from field 11, capability, mission access roles), as the LXMF source
 hash. FIELD_GROUP is echoed in the reply. Results carry no paths or bytes.
 
+The files of a picture marker are only for the TEAM that got the marker. For
+anyone else all four commands act as if they do not exist, also when the file is
+linked to a mission.
+
 ## HTTP
 
 `GET /Library` is the operator view of the same projection and query parser.

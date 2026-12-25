@@ -62,7 +62,11 @@ pub(super) fn state() -> crate::AppState {
         .expect("store")
         .save_snapshot(&core.snapshot())
         .expect("snapshot");
-    let mut state = crate::AppState::from_sqlite_path(&db)
+    open_state(&db)
+}
+
+fn open_state(db: &std::path::Path) -> crate::AppState {
+    let mut state = crate::AppState::from_sqlite_path(db)
         .expect("state")
         .with_test_reticulumd_source("local-destination");
     state.enable_durable_consumer().expect("durable consumer");
@@ -307,6 +311,117 @@ fn picture_marker_with_mismatched_thumbnail_is_rejected() {
     );
     assert!(created.iter().all(|r| r["destination"] == DRONE));
     assert_eq!(result_of(&created, DRONE)["10"]["status"], "rejected");
+}
+
+/// #345: the larger picture and its files are for the team that got the marker.
+#[test]
+fn only_the_team_of_a_picture_can_read_it() {
+    fn ask(state: &crate::AppState, id: &str, from: (&str, &str), team: Option<&str>) -> Value {
+        let extra = team.map_or_else(|| json!({}), |team| json!({ "11": team }));
+        let args = json!({ "message_id": PICTURE });
+        let command = "mission.marker.picture.get";
+        result_of(
+            &send(state, id, from.0, from.1, command, args, extra),
+            from.0,
+        )
+    }
+    fn library(state: &crate::AppState, id: &str, from: (&str, &str)) -> Vec<Value> {
+        let command = "mission.library.list";
+        let sent = send(state, id, from.0, from.1, command, json!({}), json!({}));
+        let items = &result_of(&sent, from.0)["10"]["result"]["items"];
+        items.as_array().expect("items").clone()
+    }
+    let refuse_outsider = |state: &crate::AppState, step: &str| {
+        for (index, team) in [None, Some(OTHER_TEAM), Some(TEAM)].into_iter().enumerate() {
+            let id = format!("{step}-outsider-{index}");
+            let refused = ask(state, &id, (OUTSIDER, OUTSIDER_ID), team);
+            assert_eq!(
+                refused["10"]["result"],
+                json!({"status": "unauthorized"}),
+                "{id}"
+            );
+            assert!(refused.get("6").is_none(), "{id}");
+        }
+        let listed = library(
+            state,
+            &format!("{step}-outsider-list"),
+            (OUTSIDER, OUTSIDER_ID),
+        );
+        assert!(listed.is_empty(), "{step}: {listed:#?}");
+    };
+    let serve_mate = |state: &crate::AppState, step: &str| {
+        for (index, team) in [None, Some(TEAM)].into_iter().enumerate() {
+            let id = format!("{step}-mate-{index}");
+            let answer = ask(state, &id, (MATE, MATE_ID), team);
+            assert_eq!(answer["10"]["result"]["status"], "ok", "{id}");
+            assert_eq!(answer["6"], json!(["jpg", REDUCED]), "{id}");
+        }
+        let listed = library(state, &format!("{step}-mate-list"), (MATE, MATE_ID));
+        assert_eq!(listed.len(), 2, "{step}: {listed:#?}");
+        listed
+    };
+
+    let state = state();
+    send(
+        &state,
+        PICTURE,
+        DRONE,
+        DRONE_ID,
+        "mission.marker.create",
+        create_args(&sha(THUMB)),
+        json!({"11": TEAM, "6": ["jpg", THUMB]}),
+    );
+    refuse_outsider(&state, "pending");
+    send(
+        &state,
+        "up",
+        DRONE,
+        DRONE_ID,
+        "mission.marker.picture.upload",
+        upload_args(&sha(REDUCED)),
+        json!({"6": ["jpg", REDUCED]}),
+    );
+    refuse_outsider(&state, "stored");
+    let listed = serve_mate(&state, "stored");
+    for command in ["mission.library.item.get", "mission.library.item.fetch"] {
+        let args = json!({"item_id": listed[0]["item_id"], "rpp_identity": OUTSIDER_ID});
+        let id = format!("outsider-{command}");
+        let sent = send(&state, &id, OUTSIDER, OUTSIDER_ID, command, args, json!({}));
+        let refused = result_of(&sent, OUTSIDER)["10"]["reason_code"].clone();
+        assert_eq!(refused, "not_found", "{command}");
+    }
+
+    let db = state_db(&state);
+    drop(state);
+    let state = open_state(&db);
+    refuse_outsider(&state, "restart");
+    serve_mate(&state, "restart");
+
+    // A picture from before the hub kept the team: the writer's teams count.
+    let run = |sql: &str| {
+        rusqlite::Connection::open(&db)
+            .expect("db")
+            .execute(sql, [])
+            .expect("update")
+    };
+    assert_eq!(run("UPDATE rch_marker_pictures SET team_uid=NULL"), 1);
+    refuse_outsider(&state, "older");
+    serve_mate(&state, "older");
+    run("UPDATE rch_marker_pictures SET team_uid='d6b6e188b910d6bdd24d04b7a7ec5444'");
+
+    // Someone who left the team no longer gets it.
+    let mut store = RchSqliteStore::open(&db).expect("store");
+    let mut snapshot = store.load_snapshot().expect("snapshot").expect("state");
+    for member in &mut snapshot.team_members {
+        if member.uid == "member-mate" {
+            member.team_uid = Some(OTHER_TEAM.into());
+        }
+    }
+    store.save_snapshot(&snapshot).expect("move the member");
+    drop(store);
+    let left = ask(&state, "left", (MATE, MATE_ID), None);
+    assert_eq!(left["10"]["result"], json!({"status": "unauthorized"}));
+    assert!(left.get("6").is_none());
 }
 
 /// A full-size image must reach the daemon as one binary value: as a JSON

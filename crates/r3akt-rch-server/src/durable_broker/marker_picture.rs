@@ -10,8 +10,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use r3akt_map_core::marker_picture as picture;
 use r3akt_profile_rch::{CommandResultEnvelope, CommandResultStatus, MissionCommandEnvelope};
+use r3akt_rch_core::MarkerPictureRow;
 use serde::{Serialize, Serializer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Field 6 as `[format, bytes]`.
 pub(super) type Image = (String, Vec<u8>);
@@ -119,7 +120,8 @@ pub(super) fn stage_thumbnail(
                 )
             })
             .transpose()?;
-        unit.stage_marker_picture(message_id, marker_id, file_id)
+        let team = text(args, "_rem_team_uid");
+        unit.stage_marker_picture(message_id, marker_id, team.as_deref(), file_id)
             .map_err(storage)?;
     }
     Ok(image)
@@ -310,6 +312,76 @@ fn upload(
     Ok(completed(mission, stored, None))
 }
 
+/// Whether the sender may read markers, as a member of `team` when given.
+fn may_read_markers(
+    unit: &mut RchCommandTransaction<'_>,
+    mission: &MissionCommandEnvelope,
+    team: Option<&str>,
+) -> Result<bool, ApiError> {
+    let mut read = MissionCommandEnvelope {
+        command_type: "mission.marker.list".into(),
+        ..mission.clone()
+    };
+    if let Some(team) = team {
+        read.args = json!({"_rem_team_uid": team});
+    }
+    unit.prepare_command(&read).map_err(storage)?;
+    Ok(unit.core_mut().mission_command_rejection(&read).is_none())
+}
+
+/// Whether the sender is now in the team that got the picture (#345). Without
+/// a known team, the teams of the marker's writer count. Without those, nobody
+/// may read it over LXMF.
+fn in_picture_team(
+    unit: &mut RchCommandTransaction<'_>,
+    mission: &MissionCommandEnvelope,
+    row: &MarkerPictureRow,
+) -> Result<bool, ApiError> {
+    let teams = match (&row.team_uid, &row.writer_id) {
+        (Some(team), _) => HashSet::from([team.clone()]),
+        (None, Some(writer)) => unit.teams_of(writer).map_err(storage)?,
+        (None, None) => HashSet::new(),
+    };
+    for team in teams {
+        if may_read_markers(unit, mission, Some(&team))? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The stored files of pictures that the sender may not read. The Library
+/// lists every attachment, so it has to leave these out.
+pub(super) fn unreadable_files(
+    unit: &mut RchCommandTransaction<'_>,
+    mission: &MissionCommandEnvelope,
+) -> Result<HashSet<u64>, ApiError> {
+    let mut answers: HashMap<_, bool> = HashMap::new();
+    let mut files = HashSet::new();
+    for row in unit.marker_pictures_with_files().map_err(storage)? {
+        // Pictures of one team, or of one writer without a team, share an answer.
+        let key = match &row.team_uid {
+            Some(team) => (Some(team.clone()), None),
+            None => (None, row.writer_id.clone()),
+        };
+        let readable = if let Some(answer) = answers.get(&key) {
+            *answer
+        } else {
+            let answer = in_picture_team(unit, mission, &row)?;
+            answers.insert(key, answer);
+            answer
+        };
+        if !readable {
+            files.extend(
+                [row.thumbnail_file_id, row.image_file_id]
+                    .into_iter()
+                    .flatten(),
+            );
+        }
+    }
+    Ok(files)
+}
+
 fn get(
     unit: &mut RchCommandTransaction<'_>,
     mission: &MissionCommandEnvelope,
@@ -330,12 +402,7 @@ fn get(
         ..mission.clone()
     };
     // Same rules as reading markers: gate the requester as a marker list.
-    let read = MissionCommandEnvelope {
-        command_type: "mission.marker.list".into(),
-        ..mission.clone()
-    };
-    unit.prepare_command(&read).map_err(storage)?;
-    if unit.core_mut().mission_command_rejection(&read).is_some() {
+    if !may_read_markers(unit, mission, None)? {
         return Ok(rejected(
             mission,
             "unauthorized",
@@ -346,6 +413,13 @@ fn get(
     let Some(row) = unit.marker_picture(&message_id).map_err(storage)? else {
         return Ok(completed(mission, status("unavailable"), None));
     };
+    if !in_picture_team(unit, mission, &row)? {
+        return Ok(rejected(
+            mission,
+            "unauthorized",
+            "the picture belongs to another team",
+        ));
+    }
     let (Some(file_id), Some(format), Some(sha256)) =
         (row.image_file_id, &row.image_format, &row.image_sha256)
     else {
