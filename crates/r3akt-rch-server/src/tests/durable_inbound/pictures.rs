@@ -234,6 +234,65 @@ fn picture_marker_thumbnail_relays_and_reduced_image_is_fetched_on_demand() {
     assert_eq!(missing["10"]["result"]["status"], "unavailable");
 }
 
+/// REM sends two IDs: its command ID and the picture ID. It drops an answer
+/// that does not name the picture (#346).
+#[test]
+fn every_picture_answer_names_its_request_and_its_picture() {
+    let state = state();
+    let ask = |id: &str, source: &str, identity: &str, team: Option<&str>| {
+        let mut fields = json!({ crate::FIELD_COMMANDS.to_string(): [{
+            "command_id": format!("marker-picture-get-{id}"),
+            "command_type": "mission.marker.picture.get",
+            "source": { "rns_identity": identity },
+            "timestamp": "2026-11-17T12:00:00Z",
+            "correlation_id": PICTURE,
+            "args": { "message_id": PICTURE }
+        }] });
+        if let Some(team) = team {
+            fields["11"] = json!(team);
+        }
+        let before = pending_broker_requests(&state_db(&state)).len();
+        apply_daemon_messages(
+            &state,
+            json!([{"id": id, "source": source, "destination": "local-destination", "fields": fields}]),
+        );
+        let sent: Vec<Value> = pending_broker_requests(&state_db(&state))
+            .into_iter()
+            .skip(before)
+            .collect();
+        let answer = result_of(&sent, source)["10"].clone();
+        assert_eq!(answer["command_id"], format!("marker-picture-get-{id}"));
+        assert_eq!(answer["correlation_id"], PICTURE);
+        answer["result"]["status"].clone()
+    };
+
+    assert_eq!(ask("unknown", MATE, MATE_ID, Some(TEAM)), "unavailable");
+    send(
+        &state,
+        PICTURE,
+        DRONE,
+        DRONE_ID,
+        "mission.marker.create",
+        create_args(&sha(THUMB)),
+        json!({"11": TEAM, "6": ["jpg", THUMB]}),
+    );
+    assert_eq!(ask("first", MATE, MATE_ID, Some(TEAM)), "pending");
+    send(
+        &state,
+        "up",
+        DRONE,
+        DRONE_ID,
+        "mission.marker.picture.upload",
+        upload_args(&sha(REDUCED)),
+        json!({"6": ["jpg", REDUCED]}),
+    );
+    assert_eq!(ask("second", MATE, MATE_ID, None), "ok");
+    assert_eq!(
+        ask("refused", OUTSIDER, OUTSIDER_ID, Some(TEAM)),
+        "unauthorized"
+    );
+}
+
 #[test]
 fn picture_marker_with_mismatched_thumbnail_is_rejected() {
     let state = state();

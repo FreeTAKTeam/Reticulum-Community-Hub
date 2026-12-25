@@ -323,6 +323,12 @@ fn get(
             "message_id is required",
         ));
     };
+    // The inbound adapter leaves the command ID in `correlation_id`. REM looks
+    // for its picture there, also in a refusal, which has no other mention of it.
+    let mission = &MissionCommandEnvelope {
+        correlation_id: Some(message_id.clone()),
+        ..mission.clone()
+    };
     // Same rules as reading markers: gate the requester as a marker list.
     let read = MissionCommandEnvelope {
         command_type: "mission.marker.list".into(),
