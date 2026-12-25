@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { computed, onScopeDispose, ref } from "vue";
 import { defineStore } from "pinia";
 import { loadJson } from "../utils/storage";
 import { saveJson } from "../utils/storage";
@@ -9,6 +9,8 @@ interface NavPreferences {
 }
 
 const STORAGE_KEY = "rth-ui-nav";
+/** The width below which the shared page styles stack their panels. */
+const SMALL_SCREEN = "(max-width: 720px)";
 
 export const useNavStore = defineStore("nav", () => {
   const stored = loadJson<NavPreferences>(STORAGE_KEY, {
@@ -16,22 +18,31 @@ export const useNavStore = defineStore("nav", () => {
     pinned: true
   });
 
-  const isCollapsed = ref<boolean>(stored.collapsed ?? false);
+  /** The saved choice, which only a wide screen follows and changes. */
+  const collapsed = ref<boolean>(stored.collapsed ?? false);
   const isPinned = ref<boolean>(stored.pinned ?? true);
+  /** On a small screen the menu opens over the page, until a page is picked. */
+  const isSmallScreen = ref(false);
+  const isOverlayOpen = ref(false);
+  const isCollapsed = computed(() => isSmallScreen.value ? !isOverlayOpen.value : collapsed.value);
 
-  if (isPinned.value && isCollapsed.value) {
-    isCollapsed.value = false;
+  if (isPinned.value && collapsed.value) {
+    collapsed.value = false;
   }
 
   const persist = () => {
     saveJson(STORAGE_KEY, {
-      collapsed: isCollapsed.value,
+      collapsed: collapsed.value,
       pinned: isPinned.value
     });
   };
 
   const setCollapsed = (value: boolean) => {
-    isCollapsed.value = value;
+    if (isSmallScreen.value) {
+      isOverlayOpen.value = !value;
+      return;
+    }
+    collapsed.value = value;
     if (value) {
       isPinned.value = false;
     }
@@ -41,7 +52,7 @@ export const useNavStore = defineStore("nav", () => {
   const setPinned = (value: boolean) => {
     isPinned.value = value;
     if (value) {
-      isCollapsed.value = false;
+      collapsed.value = false;
     }
     persist();
   };
@@ -54,15 +65,29 @@ export const useNavStore = defineStore("nav", () => {
     setPinned(!isPinned.value);
   };
 
+  /** After a page is picked. A pinned menu stays open, but only where there is room for it. */
   const collapseIfUnpinned = () => {
-    if (!isPinned.value) {
+    if (isSmallScreen.value || !isPinned.value) {
       setCollapsed(true);
     }
   };
 
+  const screen = window.matchMedia?.(SMALL_SCREEN);
+  if (screen) {
+    const follow = () => {
+      isOverlayOpen.value = false;
+      isSmallScreen.value = screen.matches;
+    };
+    follow();
+    screen.addEventListener("change", follow);
+    onScopeDispose(() => { screen.removeEventListener("change", follow); });
+  }
+
   return {
     isCollapsed,
     isPinned,
+    isSmallScreen,
+    isOverlayOpen,
     setCollapsed,
     setPinned,
     toggleCollapsed,
