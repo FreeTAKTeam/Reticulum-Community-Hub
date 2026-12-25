@@ -76,7 +76,10 @@ fn answer(
     envelope: &ProtocolEnvelope,
     mission: &MissionCommandEnvelope,
 ) -> Result<Response, ApiError> {
-    let items = unit.library_items().map_err(storage)?;
+    // A marker picture is for its team, whatever the Library rights say.
+    let hidden = super::marker_picture::unreadable_files(unit, mission)?;
+    let mut items = unit.library_items().map_err(storage)?;
+    items.retain(|item| item.legacy_file_id.is_none_or(|id| !hidden.contains(&id)));
     let mut auth = Authorizer {
         unit,
         mission,

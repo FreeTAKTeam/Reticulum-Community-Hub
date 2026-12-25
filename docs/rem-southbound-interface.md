@@ -179,7 +179,9 @@ is rejected with `unauthorized`, `invalid_payload`, `unknown_picture` or
 answered to the requester only in `0x0A` with `result.status` `ok` (plus
 `sha256`, `media_type`, `width`, `height`, `size` and field `0x06`),
 `pending`, `unavailable`, or `unauthorized` when the requester may not read
-markers (`mission.marker.list` rules, including TEAM scope). Each answer has
+markers (`mission.marker.list` rules, including TEAM scope) or is not in the
+TEAM that got the picture. That TEAM is stored with the picture. Without a
+stored TEAM, the TEAMs of the marker's writer count. Each answer has
 the request's own ID in `command_id` and the picture ID in `correlation_id`.
 
 ### Explicit delivery to Sideband, Columba and REM

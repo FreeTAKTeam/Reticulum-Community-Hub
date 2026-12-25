@@ -1,9 +1,10 @@
 //! Picture-marker manifest (r3akt-uas #19): picture ID (LXMF message ID) to
 //! the marker, its stored thumbnail and its reduced image. Image bytes live
 //! in the attachment store; this table only links them.
-use super::super::Connection;
+use super::super::{Connection, MissionCommandEnvelope, sqlite_table_has_column};
 use super::{RchCommandTransaction, RchCoreError, params};
 use rusqlite::OptionalExtension;
+use std::collections::HashSet;
 
 /// The next attachment file ID: above every ID ever issued, not just the
 /// current maximum, so a deleted file's ID is never handed out again (#365).
@@ -23,7 +24,8 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
             image_sha256 TEXT,
             image_media_type TEXT,
             image_width INTEGER,
-            image_height INTEGER);
+            image_height INTEGER,
+            team_uid TEXT);
         -- Every insert raises the mark, whichever code path wrote the row.
         CREATE TABLE IF NOT EXISTS rch_file_attachment_high_water(
             id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -54,6 +56,10 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
                 SELECT 1 FROM rch_file_attachments f WHERE f.file_id = image_file_id
                 AND instr(f.payload, CAST('picture-' || message_id AS BLOB)) > 0);",
     )?;
+    // Older databases lack it.
+    if !sqlite_table_has_column(connection, "rch_marker_pictures", "team_uid")? {
+        connection.execute_batch("ALTER TABLE rch_marker_pictures ADD COLUMN team_uid TEXT")?;
+    }
     Ok(())
 }
 
@@ -69,6 +75,11 @@ pub struct MarkerPictureRow {
     pub image_media_type: Option<String>,
     pub image_width: Option<u32>,
     pub image_height: Option<u32>,
+    /// The team that the picture was sent to. None when it was sent without
+    /// one, or stored before RCH kept it.
+    pub team_uid: Option<String>,
+    /// The identity that created the marker, when RCH recorded one.
+    pub writer_id: Option<String>,
 }
 
 fn file_id(value: Option<i64>) -> Result<Option<u64>, RchCoreError> {
@@ -78,19 +89,20 @@ fn file_id(value: Option<i64>) -> Result<Option<u64>, RchCoreError> {
 }
 
 impl RchCommandTransaction<'_> {
-    /// Links a picture ID to its marker and stored thumbnail; a repeat is ignored.
+    /// Links a picture ID to its marker, team and stored thumbnail; a repeat is ignored.
     pub fn stage_marker_picture(
         &self,
         message_id: &str,
         object_destination_hash: &str,
+        team_uid: Option<&str>,
         thumbnail_file_id: Option<u64>,
     ) -> Result<(), RchCoreError> {
         let thumbnail = thumbnail_file_id
             .map(super::super::sqlite_u64)
             .transpose()?;
         self.transaction.execute(
-            "INSERT OR IGNORE INTO rch_marker_pictures(message_id,object_destination_hash,thumbnail_file_id) VALUES(?1,?2,?3)",
-            params![message_id, object_destination_hash, thumbnail],
+            "INSERT OR IGNORE INTO rch_marker_pictures(message_id,object_destination_hash,thumbnail_file_id,team_uid) VALUES(?1,?2,?3,?4)",
+            params![message_id, object_destination_hash, thumbnail, team_uid],
         )?;
         Ok(())
     }
@@ -126,36 +138,67 @@ impl RchCommandTransaction<'_> {
         &self,
         message_id: &str,
     ) -> Result<Option<MarkerPictureRow>, RchCoreError> {
-        let row = self
-            .transaction
-            .query_row(
-                "SELECT message_id,object_destination_hash,thumbnail_file_id,image_file_id,image_format,image_sha256,image_media_type,image_width,image_height FROM rch_marker_pictures WHERE message_id=?1",
-                [message_id],
-                |r| {
-                    Ok((
-                        MarkerPictureRow {
-                            message_id: r.get(0)?,
-                            object_destination_hash: r.get(1)?,
-                            thumbnail_file_id: None,
-                            image_file_id: None,
-                            image_format: r.get(4)?,
-                            image_sha256: r.get(5)?,
-                            image_media_type: r.get(6)?,
-                            image_width: r.get(7)?,
-                            image_height: r.get(8)?,
-                        },
-                        r.get::<_, Option<i64>>(2)?,
-                        r.get::<_, Option<i64>>(3)?,
-                    ))
+        Ok(self
+            .marker_pictures_where("p.message_id=?1", [message_id])?
+            .pop())
+    }
+
+    /// The pictures that still have a stored file.
+    pub fn marker_pictures_with_files(&self) -> Result<Vec<MarkerPictureRow>, RchCoreError> {
+        self.marker_pictures_where(
+            "p.thumbnail_file_id IS NOT NULL OR p.image_file_id IS NOT NULL",
+            (),
+        )
+    }
+
+    fn marker_pictures_where(
+        &self,
+        condition: &str,
+        values: impl rusqlite::Params,
+    ) -> Result<Vec<MarkerPictureRow>, RchCoreError> {
+        let mut statement = self.transaction.prepare_cached(&format!(
+            "SELECT p.message_id,p.object_destination_hash,p.thumbnail_file_id,p.image_file_id,p.image_format,p.image_sha256,p.image_media_type,p.image_width,p.image_height,p.team_uid,w.writer_id FROM rch_marker_pictures p LEFT JOIN r3s_marker_writers w ON w.origin_id=p.object_destination_hash WHERE {condition}"
+        ))?;
+        let rows = statement.query_map(values, |r| {
+            Ok((
+                MarkerPictureRow {
+                    message_id: r.get(0)?,
+                    object_destination_hash: r.get(1)?,
+                    thumbnail_file_id: None,
+                    image_file_id: None,
+                    image_format: r.get(4)?,
+                    image_sha256: r.get(5)?,
+                    image_media_type: r.get(6)?,
+                    image_width: r.get(7)?,
+                    image_height: r.get(8)?,
+                    team_uid: r.get(9)?,
+                    writer_id: r.get(10)?,
                 },
-            )
-            .optional()?;
-        row.map(|(mut row, thumbnail, image)| {
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
+            ))
+        })?;
+        rows.map(|row| {
+            let (mut row, thumbnail, image) = row?;
             row.thumbnail_file_id = file_id(thumbnail)?;
             row.image_file_id = file_id(image)?;
             Ok(row)
         })
-        .transpose()
+        .collect()
+    }
+
+    /// The teams that `source` is in now.
+    pub fn teams_of(&mut self, source: &str) -> Result<HashSet<String>, RchCoreError> {
+        self.prepare_command(&MissionCommandEnvelope {
+            command_id: "teams-of".into(),
+            source: r3akt_profile_rch::RchSource::new(source),
+            timestamp: String::new(),
+            command_type: "mission.marker.list".into(),
+            args: serde_json::json!({}),
+            correlation_id: None,
+            topics: Vec::new(),
+        })?;
+        Ok(self.core.shared_team_uids_for_rem_source(source))
     }
 
     /// The identity that created the marker, when RCH recorded one.
@@ -259,6 +302,11 @@ mod file_id_reuse_tests {
                 [super::super::super::sqlite_u64(staged).expect("id")],
             )
             .expect("corrupt");
+        // The same on a database from before the pictures had a team.
+        store
+            .connection
+            .execute_batch("ALTER TABLE rch_marker_pictures DROP COLUMN team_uid")
+            .expect("older table");
         super::initialize(&store.connection).expect("repair");
         assert_eq!(picture_files(&store, "aa"), (Some(1), None));
         drop(store);
