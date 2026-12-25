@@ -12,19 +12,29 @@ const DEVICES: Record<string, { label: string; icon: string }> = {
   camera: { label: "Camera", icon: cctvSvg }
 };
 
+export const DEVICE_OPTIONS = Object.entries(DEVICES).map(([value, { label }]) => ({ value, label }));
+
 export const deviceLabel = ({ device }: VideoStream): string =>
   device ? DEVICES[device]?.label ?? device : "";
 
 export const deviceIcon = ({ device }: VideoStream): string => DEVICES[device ?? ""]?.icon ?? videoSvg;
 
-/** "Ana · Yellow team", with whatever the hub knows. */
-export const videoOperator = (stream: VideoStream): string => {
-  const team = stream.teamColor?.replaceAll("_", " ").toLowerCase();
-  return [
-    stream.operatorName,
-    team && `${team[0].toUpperCase()}${team.slice(1)} team`
-  ].filter(Boolean).join(" · ");
+export const teamLabel = (color: string): string => {
+  const team = color.replaceAll("_", " ").toLowerCase();
+  return `${team[0].toUpperCase()}${team.slice(1)} team`;
 };
+
+/** "Ana · Yellow team", with whatever the hub knows. */
+export const videoOperator = ({ operatorName, teamColor }: VideoStream): string =>
+  [operatorName, teamColor && teamLabel(teamColor)].filter(Boolean).join(" · ");
 
 export const bitrate = (kbps: number): string =>
   kbps < 1000 ? `${kbps} kbit/s` : `${(kbps / 1000).toFixed(1)} Mbit/s`;
+
+/** "1280 x 720 · H264 · 2.1 Mbit/s · 2 watching", with whatever the server measured. */
+export const videoFacts = ({ media }: VideoStream): string => media ? [
+  media.width && media.height && `${media.width} x ${media.height}`,
+  media.codec,
+  media.bitrate !== null && bitrate(Math.round(media.bitrate / 1000)),
+  `${media.viewers} watching`
+].filter(Boolean).join(" · ") : "";

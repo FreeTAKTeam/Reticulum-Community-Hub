@@ -10,17 +10,19 @@ beforeEach(() => { vi.resetAllMocks(); });
 
 const stream = {
   streamId: "0102030405060708", name: "Drone 1", teamUid: "t", teamColor: "DARK_BLUE", device: "drone",
-  operatorUid: "m", operatorName: "Ana", live: true, startedAt: 1798081951, revision: 3
+  operatorUid: "m", operatorName: "Ana", live: true, startedAt: 1798081951, revision: 3, stopped: false,
+  media: { viewers: 2, bitrate: null, codec: "H264", width: 1280, height: 720, recording: false }
 };
 
 it("reads what the wall shows and leaves the rest", async () => {
-  vi.mocked(get).mockResolvedValue({ enabled: true, playback: true, server: { reachable: false, error: "refused" }, items: [stream] });
+  vi.mocked(get).mockResolvedValue({ enabled: true, playback: true, server: { reachable: false, error: "refused", version: "v1.23.0" }, maxStreams: 32, items: [stream, { ...stream, live: false, media: null, stopped: true }] });
+  const read = {
+    streamId: "0102030405060708", name: "Drone 1", teamColor: "DARK_BLUE", device: "drone",
+    operatorName: "Ana", live: true, startedAt: 1798081951, stopped: false, fromPhone: false, media: stream.media
+  };
   await expect(videoOverview()).resolves.toEqual({
-    enabled: true, playback: true, serverError: "refused",
-    streams: [{
-      streamId: "0102030405060708", name: "Drone 1", teamColor: "DARK_BLUE", device: "drone",
-      operatorName: "Ana", live: true, startedAt: 1798081951
-    }]
+    enabled: true, playback: true, serverError: "refused", serverVersion: "v1.23.0", maxStreams: 32,
+    streams: [read, { ...read, live: false, media: null, stopped: true }]
   });
 });
 

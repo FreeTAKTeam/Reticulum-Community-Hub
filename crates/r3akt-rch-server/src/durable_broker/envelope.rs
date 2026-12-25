@@ -3,6 +3,7 @@ mod command_alias;
 mod command_claim;
 mod outgoing;
 use command_alias::command_alias;
+use outgoing::allowed;
 pub(super) use outgoing::{outgoing, rem_log_relay, reply_text};
 
 pub(super) fn apply_envelope(
@@ -12,14 +13,14 @@ pub(super) fn apply_envelope(
     bootstrap: bool,
     published: &mut Vec<OutboundMessageRecord>,
     telemetry: &mut Vec<TelemetryRecord>,
-    allowlist: Option<&HashSet<String>>,
+    state: &AppState,
 ) -> Result<(), ApiError> {
     let published_count = published.len();
     let telemetry_count = telemetry.len();
     let result = unit
         .apply_inbox_envelope(|unit| {
             apply_envelope_payload(
-                unit, event, envelope, bootstrap, published, telemetry, allowlist,
+                unit, event, envelope, bootstrap, published, telemetry, state,
             )
         })
         .map_err(storage)?;
@@ -43,21 +44,14 @@ fn apply_envelope_payload(
     bootstrap: bool,
     published: &mut Vec<OutboundMessageRecord>,
     telemetry: &mut Vec<TelemetryRecord>,
-    allowlist: Option<&HashSet<String>>,
+    state: &AppState,
 ) -> Result<(), ApiError> {
+    let allowlist = state.outbound_identity_allowlist.as_deref();
     unit.prepare_source(envelope.source.as_str())
         .map_err(storage)?;
     let source = normalize_identity_key(envelope.source.as_str());
     if !super::registration::admitted(unit, event, envelope, bootstrap, published)? {
         return Ok(());
-    }
-    fn allowed(core: &mut RchCore, destination: &str, allowlist: Option<&HashSet<String>>) -> bool {
-        let key = normalize_identity_key(destination);
-        !core
-            .identity_states()
-            .iter()
-            .any(|s| normalize_identity_key(&s.identity) == key && (s.is_banned || s.is_blackholed))
-            && allowlist.is_none_or(|set| key.as_ref().is_some_and(|k| set.contains(k)))
     }
     let command = match &envelope.payload {
         Payload::Command(command) => Some(command.clone()),
@@ -90,6 +84,12 @@ fn apply_envelope_payload(
         if command.name.starts_with("mission.library.") {
             let reply = allowed(unit.core_mut(), envelope.source.as_str(), allowlist);
             return super::library::handle(unit, event, envelope, &mission, reply, published);
+        }
+        if command.name.starts_with("mission.video.") {
+            if allowed(unit.core_mut(), envelope.source.as_str(), allowlist) {
+                super::video::handle(unit, event, envelope, &mission, &state.video, published)?;
+            }
+            return Ok(());
         }
         if command.name.starts_with("mission.marker.picture.") {
             let reply = allowed(unit.core_mut(), envelope.source.as_str(), allowlist);

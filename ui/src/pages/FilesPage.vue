@@ -3,8 +3,8 @@
     <div class="registry-shell">
       <CosmicTopStatus title="File Registry" />
 
-      <div class="registry-grid" :class="{ 'registry-grid-full': activeTab === 'videos' }">
-        <aside v-if="activeTab !== 'videos'" class="panel registry-tree">
+      <div class="registry-grid" :class="{ 'registry-grid-full': isVideo }">
+        <aside v-if="!isVideo" class="panel registry-tree">
           <div class="panel-header">
             <div>
               <div class="panel-title">Asset Library</div>
@@ -29,6 +29,11 @@
               <span class="tree-label">Videos</span>
               <span class="tree-count">Live</span>
             </button>
+            <button class="tree-item" type="button" @click="activeTab = 'control'">
+              <span class="tree-dot" aria-hidden="true"></span>
+              <span class="tree-label">Video control</span>
+              <span class="tree-count">Server</span>
+            </button>
           </div>
         </aside>
 
@@ -39,14 +44,15 @@
           </VideoWall>
           <div v-else class="panel-header">
             <div>
-              <div class="panel-title">{{ activeTab === "files" ? "Files" : "Images" }}</div>
-              <div class="panel-subtitle">Metadata and Actions</div>
+              <div class="panel-title">{{ TABS.find((tab) => tab.value === activeTab)?.label }}</div>
+              <div class="panel-subtitle">{{ activeTab === "control" ? "Streams and Server" : "Metadata and Actions" }}</div>
             </div>
-            <CosmicTabs v-model="activeTab" :options="TABS" aria-label="Kinds of files" />
+            <CosmicTabs v-model="activeTab" class="wall-tabs" :options="TABS" aria-label="Kinds of files" />
           </div>
 
-          <LoadingSkeleton v-if="activeTab !== 'videos' && filesStore.loading" />
-          <div v-else-if="activeTab !== 'videos'">
+          <VideoControl v-if="activeTab === 'control'" />
+          <LoadingSkeleton v-else-if="!isVideo && filesStore.loading" />
+          <div v-else-if="!isVideo">
             <div v-if="activeTab === 'files'" class="card-grid">
               <div
                 v-for="(file, index) in pagedFiles"
@@ -116,7 +122,7 @@
             />
           </div>
 
-          <div v-if="activeTab !== 'videos'" class="panel-actions">
+          <div v-if="!isVideo" class="panel-actions">
             <BaseButton
               variant="secondary"
               icon-left="upload"
@@ -139,7 +145,7 @@
               Refresh
             </BaseButton>
           </div>
-          <div v-if="activeTab !== 'videos'" class="upload-hint">Max upload size: 8 MB per file.</div>
+          <div v-if="!isVideo" class="upload-hint">Max upload size: 8 MB per file.</div>
           <input ref="fileUploadInput" class="hidden-file-input" type="file" @change="handleUploadSelection($event, 'file')" />
           <input
             ref="imageUploadInput"
@@ -175,6 +181,7 @@ import CosmicTopStatus from "../components/cosmic/CosmicTopStatus.vue";
 import BaseModal from "../components/BaseModal.vue";
 import BasePagination from "../components/BasePagination.vue";
 import LoadingSkeleton from "../components/LoadingSkeleton.vue";
+import VideoControl from "../components/video/VideoControl.vue";
 import VideoWall from "../components/video/VideoWall.vue";
 import { getBlob } from "../api/client";
 import { useAttachmentPreviews } from "../composables/useAttachmentPreviews";
@@ -189,9 +196,11 @@ const toastStore = useToastStore();
 const TABS = [
   { label: "Files", value: "files" },
   { label: "Images", value: "images" },
-  { label: "Videos", value: "videos" }
+  { label: "Videos", value: "videos" },
+  { label: "Video control", value: "control" }
 ];
-const activeTab = ref<"files" | "images" | "videos">("files");
+const activeTab = ref<"files" | "images" | "videos" | "control">("files");
+const isVideo = computed(() => activeTab.value === "videos" || activeTab.value === "control");
 const previewOpen = ref(false);
 const previewId = ref("");
 const previewName = ref("");

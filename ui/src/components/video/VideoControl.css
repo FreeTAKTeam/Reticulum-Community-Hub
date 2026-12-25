@@ -1,0 +1,227 @@
+.video-control,
+.control-form {
+  color: var(--cui-color-text);
+  font-family: var(--cui-font-body);
+}
+
+.control-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--cui-space-3);
+  margin-bottom: var(--cui-space-5);
+}
+
+.control-figures > div {
+  padding: var(--cui-space-4) var(--cui-space-6);
+  background: var(--cui-color-panel-2);
+  clip-path: polygon(
+    var(--cui-cut-md) 0,
+    100% 0,
+    calc(100% - var(--cui-cut-md)) 100%,
+    0 100%
+  );
+}
+
+.control-figures dt,
+.video-control h3,
+.control-form h3 {
+  color: var(--cui-color-text-muted);
+  font-size: var(--cui-text-sm);
+  font-weight: 600;
+  letter-spacing: var(--cui-track-wide);
+  text-transform: uppercase;
+}
+
+.control-figures dd {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cui-space-2);
+  min-height: 2rem;
+  margin-top: var(--cui-space-2);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.control-figures small {
+  color: var(--cui-color-text-muted);
+  font-size: var(--cui-text-md);
+  font-weight: 500;
+}
+
+/* The settings go beside the videos only where both have room. */
+.control-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--cui-space-7);
+}
+
+@media (min-width: 1280px) {
+  .control-columns:has(> section) {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+  }
+}
+
+.control-side {
+  display: grid;
+  gap: var(--cui-space-6);
+}
+
+.control-sender {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cui-space-4);
+}
+
+.control-sender span {
+  overflow-wrap: anywhere;
+}
+
+.control-sender .cui-btn {
+  min-height: 2.75rem;
+}
+
+.control-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cui-space-4);
+}
+
+.control-help {
+  margin: var(--cui-space-2) 0 var(--cui-space-4);
+  color: var(--cui-color-text-muted);
+  font-size: var(--cui-text-md);
+}
+
+.control-form .control-help {
+  margin: 0;
+}
+
+.control-question {
+  color: var(--cui-color-text);
+  font-size: var(--cui-text-lg);
+}
+
+.control-warning,
+.control-good {
+  padding: var(--cui-space-3) var(--cui-space-6);
+  background: rgb(var(--CosmicUI-Accent-rgb) / 14%);
+  clip-path: polygon(
+    var(--cui-cut-md) 0,
+    100% 0,
+    calc(100% - var(--cui-cut-md)) 100%,
+    0 100%
+  );
+  font-size: var(--cui-text-md);
+}
+
+.control-warning a {
+  color: var(--CosmicUI-Primary);
+  text-decoration: underline;
+}
+
+.control-good {
+  background: rgb(var(--CosmicUI-Success-rgb) / 14%);
+}
+
+.video-control > .control-warning {
+  margin-bottom: var(--cui-space-5);
+}
+
+.control-list {
+  display: grid;
+  gap: var(--cui-space-3);
+}
+
+.control-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: var(--cui-space-3) var(--cui-space-4);
+  padding: var(--cui-space-3) var(--cui-space-4);
+  border: var(--cui-stroke) solid var(--cui-color-border-soft);
+  background: var(--cui-color-panel-1);
+}
+
+.row-device {
+  height: 1.5rem;
+  color: var(--CosmicUI-Primary);
+}
+
+.row-device :deep(svg) {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: currentColor;
+}
+
+.row-names strong,
+.row-names > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-names strong {
+  font-size: var(--cui-text-lg);
+  font-weight: 600;
+}
+
+.row-names > span,
+.row-state > span:last-child {
+  color: var(--cui-color-text-muted);
+  font-size: var(--cui-text-sm);
+}
+
+.row-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cui-space-2) var(--cui-space-3);
+}
+
+.row-actions,
+.control-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cui-space-3);
+}
+
+.control-header .cui-btn,
+.control-actions .cui-btn,
+.row-actions .cui-btn {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.row-actions .cui-btn:first-child {
+  min-width: 6rem;
+}
+
+@media (max-width: 720px) {
+  .control-row {
+    grid-template-columns: 1.5rem minmax(0, 1fr);
+  }
+
+  .row-state,
+  .row-actions {
+    grid-column: 2;
+  }
+}
+
+.control-form {
+  display: grid;
+  gap: var(--cui-space-5);
+}
+
+.control-form.cui-panel {
+  padding: var(--cui-space-6);
+}
+
+.control-form ul {
+  display: grid;
+  gap: var(--cui-space-3);
+}

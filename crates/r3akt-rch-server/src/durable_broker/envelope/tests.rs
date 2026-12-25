@@ -94,7 +94,7 @@ fn mission_event_stages_primary_only_member_destination_in_same_commit() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     assert!(
@@ -150,7 +150,7 @@ fn oversized_attachment_is_rejected_before_sql_effects_and_next_input_can_apply(
             false,
             &mut published,
             &mut vec![],
-            None,
+            &AppState::default(),
         )
         .unwrap();
         unit.commit().unwrap();
@@ -210,7 +210,7 @@ fn message_command_persists_requested_delivery_with_business_completion() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     unit.commit().unwrap();
@@ -261,7 +261,7 @@ fn different_sources_can_reuse_command_id_without_colliding_delivery_intents() {
             false,
             &mut vec![],
             &mut vec![],
-            None,
+            &AppState::default(),
         )
         .unwrap();
         unit.commit().unwrap();

@@ -1,6 +1,17 @@
 import { del, get, isMissingRouteError, post } from "./client";
 import { endpoints } from "./endpoints";
 
+/** What the video server measures; a live stream has it a moment later. */
+export interface VideoMedia {
+  viewers: number;
+  /** Bits per second; null until it is measured. */
+  bitrate: number | null;
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+  recording: boolean;
+}
+
 export interface VideoStream {
   streamId: string;
   name: string;
@@ -10,6 +21,11 @@ export interface VideoStream {
   live: boolean;
   /** Unix seconds. */
   startedAt: number | null;
+  /** The operator closed it: its device is refused. */
+  stopped: boolean;
+  /** Its operator started it from a phone, over LXMF. */
+  fromPhone: boolean;
+  media: VideoMedia | null;
 }
 
 export interface VideoOverview {
@@ -19,12 +35,27 @@ export interface VideoOverview {
   playback: boolean;
   /** Why the video server does not work; empty when it does. */
   serverError: string;
+  /** Null until the server has answered. */
+  serverVersion: string | null;
+  /** How many videos the hub accepts. */
+  maxStreams: number;
   streams: VideoStream[];
 }
 
-const record = (value: unknown): value is Record<string, unknown> =>
+export const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): string | null => typeof value === "string" && value.trim() ? value : null;
+
+const count = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) ? value : null;
+
+const decodeMedia = (value: unknown): VideoMedia | null => record(value) ? {
+  viewers: count(value.viewers) ?? 0,
+  bitrate: count(value.bitrate),
+  codec: text(value.codec),
+  width: count(value.width),
+  height: count(value.height),
+  recording: value.recording === true
+} : null;
 
 const decodeStream = (value: unknown): VideoStream => {
   if (!record(value) || typeof value.streamId !== "string" || typeof value.name !== "string" || typeof value.live !== "boolean") {
@@ -37,7 +68,10 @@ const decodeStream = (value: unknown): VideoStream => {
     device: text(value.device),
     operatorName: text(value.operatorName),
     live: value.live,
-    startedAt: typeof value.startedAt === "number" ? value.startedAt : null
+    startedAt: count(value.startedAt),
+    stopped: value.stopped === true,
+    fromPhone: value.fromPhone === true,
+    media: decodeMedia(value.media)
   };
 };
 
@@ -47,7 +81,9 @@ export const videoOverview = async (signal?: AbortSignal): Promise<VideoOverview
     response = await get<unknown>(endpoints.videoStreams, { signal, retries: 0 });
   } catch (error) {
     // The shared UI also serves Python 2.9, which has no video.
-    if (isMissingRouteError(error)) { return { enabled: false, playback: false, serverError: "", streams: [] }; }
+    if (isMissingRouteError(error)) {
+      return { enabled: false, playback: false, serverError: "", serverVersion: null, maxStreams: 0, streams: [] };
+    }
     throw error;
   }
   if (!record(response) || typeof response.enabled !== "boolean" || !Array.isArray(response.items)) {
@@ -58,6 +94,8 @@ export const videoOverview = async (signal?: AbortSignal): Promise<VideoOverview
     enabled: response.enabled,
     playback: response.playback === true,
     serverError: server.reachable === false ? text(server.error) ?? "The video server does not answer." : "",
+    serverVersion: text(server.version),
+    maxStreams: count(response.maxStreams) ?? 0,
     streams: response.items.map(decodeStream)
   };
 };

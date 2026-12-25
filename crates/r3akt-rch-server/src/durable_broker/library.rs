@@ -1,51 +1,15 @@
 //! Mission Library over LXMF (RCH #355): `mission.library.list`,
 //! `mission.library.item.get` and `mission.library.item.link`, answered to
 //! the sender only. Metadata only; bytes move over RPP or the HTTP routes.
+use super::answer::{Response, completed, rejected};
 use super::envelope::outgoing;
 use super::{
     ApiError, InboxEvent, OutboundMessageRecord, ProtocolEnvelope, RchCommandTransaction, Value,
     json, rem_team_routing, storage,
 };
 use r3akt_library_core::{self as library, LibraryItem, LibraryQuery, Right};
-use r3akt_profile_rch::{CommandResultEnvelope, CommandResultStatus, MissionCommandEnvelope};
+use r3akt_profile_rch::MissionCommandEnvelope;
 use std::collections::HashMap;
-
-type Response = r3akt_rch_core::MissionSyncResponse;
-
-fn result(
-    mission: &MissionCommandEnvelope,
-    status: CommandResultStatus,
-    code: Option<&str>,
-    reason: Option<&str>,
-    value: Value,
-) -> Response {
-    Response::results(CommandResultEnvelope {
-        command_id: mission.command_id.clone(),
-        status,
-        detail: None,
-        reason_code: code.map(str::to_string),
-        reason: reason.map(str::to_string),
-        required_capabilities: vec![],
-        accepted_at: None,
-        by_identity: None,
-        correlation_id: mission.correlation_id.clone(),
-        result: value,
-    })
-}
-
-fn rejected(mission: &MissionCommandEnvelope, code: &str, reason: &str) -> Response {
-    result(
-        mission,
-        CommandResultStatus::Rejected,
-        Some(code),
-        Some(reason),
-        json!({"status": "rejected"}),
-    )
-}
-
-fn completed(mission: &MissionCommandEnvelope, value: Value) -> Response {
-    result(mission, CommandResultStatus::Completed, None, None, value)
-}
 
 /// Authorizes the sender per mission with RCH's own command rules (TEAM
 /// scope, capability, mission rights), caching each mission's answer.

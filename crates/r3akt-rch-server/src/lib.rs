@@ -260,7 +260,7 @@ pub struct AppState {
     setup_lock: Arc<Mutex<()>>,
     auth_throttle: Arc<Mutex<AuthThrottleState>>,
     system_status_fanout_mode: SystemStatusFanoutMode,
-    video: Option<Arc<video::VideoService>>,
+    video: Arc<video::Video>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -544,7 +544,7 @@ impl Default for AppState {
             setup_lock: Arc::default(),
             auth_throttle: Arc::default(),
             system_status_fanout_mode: SystemStatusFanoutMode::EventOnly,
-            video: None,
+            video: Arc::default(),
         }
     }
 }
@@ -2040,6 +2040,7 @@ fn create_app_router(state: AppState) -> Router {
     let protected_routes = Router::new()
         .merge(video::operator_routes())
         .merge(video::playback_routes())
+        .merge(video::server_routes())
         .route("/Status", get(status_snapshot))
         .route("/Status/Cpu", get(host_metrics::cpu_status))
         .route("/diagnostics/runtime", get(runtime_diagnostics))
@@ -6539,6 +6540,10 @@ fn openapi_document() -> Value {
             "/Sensors": sensor_api::openapi(),
             "/Video/Streams": video::openapi_streams(),
             "/Video/Streams/{stream_id}": video::openapi_stream(),
+            "/Video/Streams/{stream_id}/Stop": video::openapi_stop_stream(),
+            "/Video/Streams/{stream_id}/Start": video::openapi_start_stream(),
+            "/Video/Server": video::openapi_server(),
+            "/Video/Server/Test": video::openapi_server_test(),
             "/Video/Streams/{stream_id}/Playback": video::openapi_play(),
             "/Video/Streams/{stream_id}/Playback/{session}": video::openapi_stop(),
             "/Message": {
@@ -9176,6 +9181,10 @@ const MISSION_SYNC_COMMANDS: &[&str] = &[
     "topic.subscriber.delete",
     "mission.message.send",
     "PublishMessage",
+    "mission.video.list",
+    "mission.video.play",
+    "mission.video.publish",
+    "mission.video.unpublish",
 ];
 
 const CHECKLIST_SYNC_COMMANDS: &[&str] = &[

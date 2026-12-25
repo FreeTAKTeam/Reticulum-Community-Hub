@@ -248,7 +248,7 @@ impl RchCore {
             .unwrap_or_else(|| "autonomous".to_string())
     }
 
-    fn durable_team_directory_members(
+    pub(super) fn durable_team_directory_members(
         &self,
         team_uids: &HashSet<String>,
         requester_identity: Option<&str>,

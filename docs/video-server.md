@@ -13,7 +13,7 @@ The parts that other apps can use, such as the MediaMTX client and the [announce
 - RCH looks at MediaMTX every 3 seconds. A stream has started when its path can be read, and has ended after 10 seconds without it. If MediaMTX does not answer, RCH changes nothing.
 - RCH's own list is the only one that counts. After a restart of either program, RCH adds the missing paths again.
 
-RCH uses the MediaMTX v3 API and its field names from v1.23.0.
+RCH uses the MediaMTX v3 API and its field names from v1.23.0. What RCH changes there lives in the memory of MediaMTX only: a restart, or an edit of `mediamtx.yml`, forgets it. That is why RCH compares every 3 seconds and never relies on what MediaMTX kept.
 
 ## MediaMTX on the hub's machine
 
@@ -37,7 +37,7 @@ moq: no
 paths: {}
 ```
 
-RCH, in the environment or in the `[video]` section of `config.ini`:
+Then enter the addresses in the web page under **Files > Video control** and press **Test**, then **Save**. They work at once, without a restart, and go to the `[video]` section of `config.ini`. You can also set them there or in the environment, before RCH starts. An environment variable wins, and the page then shows the address without letting you change it:
 
 | Environment | `[video]` | Value |
 |---|---|---|
@@ -59,10 +59,27 @@ Let only the hub reach the control API, with a firewall rule or a reverse proxy.
 All calls need the usual RCH credential.
 
 - `POST /Video/Streams` with `{"name": "Drone 1", "teamUid": "…", "objectId": "…", "device": "drone", "operatorUid": "…"}` registers a stream. The name has 1 to 24 bytes, and `objectId`, the map object it belongs to, is optional. So are `device` (`drone`, `binox`, `nightVision` or `camera`) and `operatorUid` (a team member); the video wall shows both, and the message to the team does not carry them. The answer holds the publish path, user, key and, with `publish_url` set, the complete RTMP address for the drone app. **The key is shown only in this answer.** If it is lost, remove the stream and register it again.
-- `GET /Video/Streams` lists the streams, whether each is live, and whether RCH can use the server.
+- `GET /Video/Streams` lists the streams, whether each is live, and whether RCH can use the server. `fromPhone` marks those that a phone asked for.
 - `DELETE /Video/Streams/{stream_id}` removes a stream. RCH refuses its key from then on and removes the path.
 
 A hub holds at most 32 streams. Starts, ends and server problems are in the event log.
+
+## Controlling the videos
+
+**Files > Video control** shows how many videos are live, how many people watch, how much arrives, and whether the server works. Each video has its state, picture size, codec, bitrate and viewers. A viewer is one open playback, so one open wall counts once for each video.
+
+- **Stop** ends a video at once: RCH takes its path from MediaMTX, which cuts off the device, and refuses the key from then on. The team hears that the video ended. Stopping one video does not touch the others.
+- **Start** lets the device in again. RCH can't make a drone, binoculars or a phone send. The picture comes back when the device sends, by itself if its app keeps trying.
+- **Add** registers a video and shows its address and key once. **Remove** ends it for good.
+- **Recording** is marked when MediaMTX records the video. RCH does not turn that on or off.
+- **Another server:** saving a new API address ends the live videos, because RCH takes its paths from the previous server. The devices then need the new publish address.
+
+The same over the API, with the usual RCH credential:
+
+- `POST /Video/Streams/{stream_id}/Stop` and `POST /Video/Streams/{stream_id}/Start`.
+- `GET /Video/Streams` has `stopped` for each stream, and `media` with the figures for a live one. `bitrate` is in bits per second, and null until the second look.
+- `GET /Video/Server` and `PUT /Video/Server` read and save the addresses, as `apiUrl`, `webrtcUrl` and `publishUrl`.
+- `POST /Video/Server/Test` tries addresses without saving them and lists what is wrong: no answer, a MediaMTX that does not ask this hub for access, or RTMP or WebRTC turned off.
 
 ## The video wall
 
@@ -104,9 +121,32 @@ When a stream starts, RCH sends one LXMF message to each REM phone in the stream
 - RCH saves the new state and its messages together, so a crash neither loses an announcement nor sends it twice.
 - An announcement that still waits in the hub is dropped when a newer one replaces it. RCH can't call back a message that Reticulum already has. A phone sorts that out itself: it ignores older revisions, and a start is valid for 30 minutes.
 
+## What a phone can ask for
+
+A REM phone sends these commands over LXMF. RCH answers only that phone. It can see and watch the live videos of its own team. A video of another team gets the same answer as one that does not exist.
+
+- **`mission.video.list`**, no arguments: up to 8 live videos, newest first, and `total`. Each has its `stream_id`, `revision`, `started_at`, `valid_for_minutes` and `name`, and `object_id` if it is linked to an object.
+- **`mission.video.play`** with `stream_id` and `offer`: the same WebRTC offer as over the API. The result holds MediaMTX's `answer`. The video itself never goes over LXMF, so the phone needs an IP connection to MediaMTX. Measured over a direct link: 2.2 KB for the offer's message and 1.5 KB for the answer's.
+
+- **`mission.video.publish`** with `name`, `team_uid` and, as over the API, `device` (`camera` without it) and `object_id`: a stream of the phone's own. The result holds `stream_id` and `url`, the complete RTMP address with its key, and only this phone gets it. RCH needs a publish address for that. The path is there within 3 seconds, so an app that is refused at first tries again.
+- **`mission.video.unpublish`** with `stream_id`: ends a stream of the phone's own and withdraws its key. The team hears that the video ended.
+
+A refusal has one of these codes: `video_off`, `invalid_payload`, `not_live`, `busy`, `playback_off`, `unplayable`, `video_unavailable`, `publish_off`, `not_in_team`, `unauthorized`, `stopped`, `full`, `not_found`.
+
+## Who may start a video from a phone
+
+Only someone with the right `mission.video.publish`. Nobody has it at first, no role includes it, and it does not depend on **Authorization Required**. Give it under **Files > Video control > Videos from REM**, or under **Users** in the rights matrix with the scope **Global**. Over the API it is an operation right like any other: `PUT` and `DELETE /api/r3akt/rights/grants` with `subject_type` `team_member`, the member's `subject_id` and the `operation`. A denial wins over a grant.
+
+- **Taking the right back**, banning the phone or taking the person out of the team ends their videos within 3 seconds and withdraws the keys.
+- **One stream for each device:** a phone that asks again while its video is live gets the same address, because the first answer can be lost. Otherwise it gets a new one, and the old key is refused.
+- **Limits:** at most 9 streams of phones at a time, within the 32 that a hub holds.
+- **Unused:** RCH keeps a phone's stream for 10 minutes while nothing arrives, so a phone that lost its network can go on. Then the stream and its key are gone.
+- **Stop** also holds for the phone: it can't start that device's video anew until an operator starts or removes it. After **Remove** it can.
+
 RTMP sends the key and the video unencrypted. Over a network that you do not trust, use RTMPS or a VPN between the publisher and MediaMTX.
 
 ## Not covered
 
 - RCH never sets `record`, so the MediaMTX default applies: no recording.
+- RCH does not make MediaMTX fetch a video, for example from an RTSP camera. Devices send to MediaMTX.
 - RCH does not install, start or update MediaMTX.

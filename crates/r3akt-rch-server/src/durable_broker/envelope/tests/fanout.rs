@@ -53,7 +53,7 @@ fn chat_fanout_accepts_256_recipients_with_stable_ids_after_retry() {
             false,
             &mut published,
             &mut vec![],
-            None,
+            &AppState::default(),
         )
         .unwrap();
         assert_eq!(
@@ -110,7 +110,7 @@ fn chat_fanout_rejects_257_recipients_without_blocking_next_input() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     assert!(published.is_empty());
@@ -160,7 +160,7 @@ fn chat_fanout_rejects_257_recipients_without_blocking_next_input() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     unit.commit().unwrap();
@@ -197,7 +197,7 @@ fn overflowing_chat_rolls_back_its_copies_and_keeps_independent_envelopes() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     let accepted_ids = published
@@ -215,7 +215,7 @@ fn overflowing_chat_rolls_back_its_copies_and_keeps_independent_envelopes() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     assert_eq!(unit.staged_outbound_intent_count(), count);
@@ -233,7 +233,7 @@ fn overflowing_chat_rolls_back_its_copies_and_keeps_independent_envelopes() {
         false,
         &mut published,
         &mut vec![],
-        None,
+        &AppState::default(),
     )
     .unwrap();
     let final_count = unit.staged_outbound_intent_count();
