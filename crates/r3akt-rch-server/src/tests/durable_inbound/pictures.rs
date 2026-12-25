@@ -410,15 +410,16 @@ fn only_the_team_of_a_picture_can_read_it() {
     run("UPDATE rch_marker_pictures SET team_uid='d6b6e188b910d6bdd24d04b7a7ec5444'");
 
     // Someone who left the team no longer gets it.
-    let mut store = RchSqliteStore::open(&db).expect("store");
-    let mut snapshot = store.load_snapshot().expect("snapshot").expect("state");
-    for member in &mut snapshot.team_members {
-        if member.uid == "member-mate" {
-            member.team_uid = Some(OTHER_TEAM.into());
-        }
-    }
-    store.save_snapshot(&snapshot).expect("move the member");
-    drop(store);
+    let moved = send(
+        &state,
+        "move",
+        DRONE,
+        DRONE_ID,
+        "mission.registry.team_member.upsert",
+        json!({"uid": "member-mate", "team_uid": OTHER_TEAM, "rns_identity": MATE_ID, "display_name": "member-mate"}),
+        json!({}),
+    );
+    assert_ne!(result_of(&moved, DRONE)["10"]["status"], "rejected");
     let left = ask(&state, "left", (MATE, MATE_ID), None);
     assert_eq!(left["10"]["result"], json!({"status": "unauthorized"}));
     assert!(left.get("6").is_none());
