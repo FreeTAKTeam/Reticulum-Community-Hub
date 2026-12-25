@@ -7,8 +7,10 @@ mod marker_pictures;
 pub use marker_pictures::MarkerPictureRow;
 pub(crate) use marker_pictures::NEXT_FILE_ATTACHMENT_ID_SQL;
 mod broker_delivery;
+mod video_publisher;
 mod video_streams;
-pub use video_streams::{VideoPhone, VideoPublisher, VideoStreamRow};
+pub use video_publisher::VideoPublisher;
+pub use video_streams::{VideoPhone, VideoStreamRow};
 
 use super::{
     FileAttachmentRecord, MessageRecord, RchCore, RchCoreError, RchCoreSnapshot, RchSqliteStore,

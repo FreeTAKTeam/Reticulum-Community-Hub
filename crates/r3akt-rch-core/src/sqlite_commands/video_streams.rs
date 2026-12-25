@@ -1,7 +1,6 @@
 //! Registered R3V/1 streams, each with its publish key and last announced state.
 use super::super::{
-    Connection, RchCore, SubjectOperationRight, TeamMemberRecord, VIDEO_PUBLISH_OPERATION,
-    decode_msgpack, sqlite_command_reads::ReadSet, sqlite_read_u64, sqlite_table_has_column,
+    Connection, TeamMemberRecord, decode_msgpack, sqlite_read_u64, sqlite_table_has_column,
     sqlite_u64,
 };
 use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
@@ -49,14 +48,6 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
 pub struct VideoPhone {
     pub destination: String,
     pub keep_until: u64,
-}
-
-/// A phone of a team, as the member that an operator knows.
-#[derive(Debug, PartialEq, Eq)]
-pub struct VideoPublisher {
-    pub member_uid: String,
-    /// Holds [`VIDEO_PUBLISH_OPERATION`].
-    pub allowed: bool,
 }
 
 /// Times are Unix seconds.
@@ -154,15 +145,6 @@ impl RchSqliteStore {
         Ok(inserted)
     }
 
-    /// None when no phone of the team has this destination, or it is banned.
-    pub fn video_publisher(
-        &self,
-        destination: &str,
-        team_uid: &str,
-    ) -> Result<Option<VideoPublisher>, RchCoreError> {
-        publisher(&self.connection, destination, team_uid)
-    }
-
     /// The name to show for a stream's operator; none for someone unknown.
     pub fn team_member_name(&self, uid: &str) -> Result<Option<String>, RchCoreError> {
         let payload: Option<Vec<u8>> = self
@@ -210,35 +192,6 @@ fn insert(
     Ok(true)
 }
 
-/// Reads the current rows, so a right or a membership that was withdrawn a
-/// moment ago no longer counts. A denial wins over a grant.
-fn publisher(
-    connection: &Connection,
-    destination: &str,
-    team_uid: &str,
-) -> Result<Option<VideoPublisher>, RchCoreError> {
-    let mut read = ReadSet::new(connection);
-    read.recipients(None, Some(team_uid))?;
-    let member = RchCore::from_snapshot(read.snapshot)?.rem_team_member(destination, team_uid);
-    let Some((member_uid, identity)) = member else {
-        return Ok(None);
-    };
-    let mut statement = connection.prepare_cached(
-        "SELECT payload FROM rch_subject_operation_rights WHERE operation=?1 AND scope_type='global' AND ((subject_type='team_member' AND subject_id=?2) OR (subject_type='identity' AND subject_id IN (?3,?4)))",
-    )?;
-    let rights = statement
-        .query_map(
-            [VIDEO_PUBLISH_OPERATION, &member_uid, &identity, destination],
-            |row| row.get::<_, Vec<u8>>(0),
-        )?
-        .map(|payload| Ok(decode_msgpack::<SubjectOperationRight>(&payload?)?.granted))
-        .collect::<Result<Vec<_>, RchCoreError>>()?;
-    Ok(Some(VideoPublisher {
-        member_uid,
-        allowed: !rights.is_empty() && rights.into_iter().all(|granted| granted),
-    }))
-}
-
 fn list(connection: &Connection) -> Result<Vec<VideoStreamRow>, RchCoreError> {
     let mut statement = connection.prepare(&format!(
         "SELECT {COLUMNS} FROM rch_video_streams ORDER BY created_at,stream_id"
@@ -282,15 +235,6 @@ impl RchCommandTransaction<'_> {
         limit: usize,
     ) -> Result<bool, RchCoreError> {
         insert(&self.transaction, row, limit)
-    }
-
-    /// As [`RchSqliteStore::video_publisher`].
-    pub fn video_publisher(
-        &self,
-        destination: &str,
-        team_uid: &str,
-    ) -> Result<Option<VideoPublisher>, RchCoreError> {
-        publisher(&self.transaction, destination, team_uid)
     }
 
     /// Changes nothing for a stream that no phone asked for.

@@ -1,8 +1,22 @@
 use super::{
-    ApiError, CoreMessageRecord, DeliveryMode, DurableOutboundIntent, InboxEvent,
-    OutboundMessageRecord, ProtocolEnvelope, RchCommandTransaction, Value, json, sha256_lower_hex,
-    storage,
+    ApiError, CoreMessageRecord, DeliveryMode, DurableOutboundIntent, HashSet, InboxEvent,
+    OutboundMessageRecord, ProtocolEnvelope, RchCommandTransaction, RchCore, Value, json,
+    normalize_identity_key, sha256_lower_hex, storage,
 };
+
+/// Not for someone banned, nor for anyone outside the operator's list.
+pub(super) fn allowed(
+    core: &mut RchCore,
+    destination: &str,
+    allowlist: Option<&HashSet<String>>,
+) -> bool {
+    let key = normalize_identity_key(destination);
+    !core
+        .identity_states()
+        .iter()
+        .any(|s| normalize_identity_key(&s.identity) == key && (s.is_banned || s.is_blackholed))
+        && allowlist.is_none_or(|set| key.as_ref().is_some_and(|k| set.contains(k)))
+}
 
 pub(crate) fn outgoing(
     unit: &RchCommandTransaction<'_>,

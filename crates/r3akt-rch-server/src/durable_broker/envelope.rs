@@ -3,6 +3,7 @@ mod command_alias;
 mod command_claim;
 mod outgoing;
 use command_alias::command_alias;
+use outgoing::allowed;
 pub(super) use outgoing::{outgoing, rem_log_relay, reply_text};
 
 pub(super) fn apply_envelope(
@@ -51,14 +52,6 @@ fn apply_envelope_payload(
     let source = normalize_identity_key(envelope.source.as_str());
     if !super::registration::admitted(unit, event, envelope, bootstrap, published)? {
         return Ok(());
-    }
-    fn allowed(core: &mut RchCore, destination: &str, allowlist: Option<&HashSet<String>>) -> bool {
-        let key = normalize_identity_key(destination);
-        !core
-            .identity_states()
-            .iter()
-            .any(|s| normalize_identity_key(&s.identity) == key && (s.is_banned || s.is_blackholed))
-            && allowlist.is_none_or(|set| key.as_ref().is_some_and(|k| set.contains(k)))
     }
     let command = match &envelope.payload {
         Payload::Command(command) => Some(command.clone()),
