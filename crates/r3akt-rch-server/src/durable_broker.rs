@@ -351,6 +351,7 @@ mod chat_presentation;
 mod envelope;
 mod inbound_attachments;
 mod library;
+mod marker_audience;
 mod marker_picture;
 mod mission_time;
 mod outbound;

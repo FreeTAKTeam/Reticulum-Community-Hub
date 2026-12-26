@@ -4,15 +4,15 @@
 use super::*;
 
 pub(super) const TEAM: &str = "d6b6e188b910d6bdd24d04b7a7ec5444";
-const OTHER_TEAM: &str = "43341e5c822d99857fa6e8641f2ca9c0";
+pub(super) const OTHER_TEAM: &str = "43341e5c822d99857fa6e8641f2ca9c0";
 pub(super) const DRONE_ID: &str = "11111111111111111111111111111111";
 pub(super) const DRONE: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const MATE_ID: &str = "22222222222222222222222222222222";
+pub(super) const MATE_ID: &str = "22222222222222222222222222222222";
 pub(super) const MATE: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-const OUTSIDER_ID: &str = "33333333333333333333333333333333";
-const OUTSIDER: &str = "cccccccccccccccccccccccccccccccc";
+pub(super) const OUTSIDER_ID: &str = "33333333333333333333333333333333";
+pub(super) const OUTSIDER: &str = "cccccccccccccccccccccccccccccccc";
 pub(super) const MARKER: &str = "0123456789abcdef0123456789abcdef";
-const PICTURE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+pub(super) const PICTURE: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 pub(super) const THUMB: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
 const REDUCED: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 9, 8, 7, 6, 5];
 
@@ -65,7 +65,7 @@ pub(super) fn state() -> crate::AppState {
     open_state(&db)
 }
 
-fn open_state(db: &std::path::Path) -> crate::AppState {
+pub(super) fn open_state(db: &std::path::Path) -> crate::AppState {
     let mut state = crate::AppState::from_sqlite_path(db)
         .expect("state")
         .with_test_reticulumd_source("local-destination");

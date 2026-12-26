@@ -100,4 +100,5 @@ mod commands;
 mod library;
 mod marker_replay;
 mod media;
+mod picture_markers;
 mod pictures;

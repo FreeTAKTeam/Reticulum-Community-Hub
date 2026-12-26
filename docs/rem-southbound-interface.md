@@ -184,6 +184,19 @@ TEAM that got the picture. That TEAM is stored with the picture. Without a
 stored TEAM, the TEAMs of the marker's writer count. Each answer has
 the request's own ID in `command_id` and the picture ID in `correlation_id`.
 
+The marker itself follows the same rule, because its `picture` object tells
+where the camera was. `mission.marker.list` leaves out the pictures of TEAMs
+that the requester is not in, and with `0x0B` it holds only that TEAM's
+pictures. `mission.marker.patch`, `mission.marker.position.patch` and
+`mission.marker.delete` on another TEAM's picture marker are answered as for
+an unknown marker; the marker's writer may always change it. The resulting
+event goes to the picture's TEAM, also when the sender's `0x0B` names another
+of its TEAMs. Changes made through the RCH API reach only roster clients in
+that TEAM, reported as `picture_team` for the others, and are not recorded as
+telemetry. The telemetry collector leaves out an origin whose marker is
+another TEAM's picture. Markers without a `picture` object are not limited to
+a TEAM. An operator can still send any marker to one contact with **Send**.
+
 ### Explicit delivery to Sideband, Columba and REM
 
 In the Rust server's map, select a marker, choose **Send**, and enter the

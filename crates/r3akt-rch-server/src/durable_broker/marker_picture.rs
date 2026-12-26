@@ -337,12 +337,7 @@ fn in_picture_team(
     mission: &MissionCommandEnvelope,
     row: &MarkerPictureRow,
 ) -> Result<bool, ApiError> {
-    let teams = match (&row.team_uid, &row.writer_id) {
-        (Some(team), _) => HashSet::from([team.clone()]),
-        (None, Some(writer)) => unit.teams_of(writer).map_err(storage)?,
-        (None, None) => HashSet::new(),
-    };
-    for team in teams {
+    for team in unit.picture_teams(row).map_err(storage)? {
         if may_read_markers(unit, mission, Some(&team))? {
             return Ok(true);
         }
