@@ -1,3 +1,4 @@
+mod page_cost;
 mod persistence;
 
 use super::*;

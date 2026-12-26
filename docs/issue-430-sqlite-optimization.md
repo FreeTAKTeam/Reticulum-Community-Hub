@@ -68,3 +68,22 @@ cargo run --release -p r3akt-rch-core --example storage_latency_probe -- probe.d
 
 These are local measurements of the storage layer. They do not cover a live hub
 under load or a long soak.
+
+### Copy of a production database
+
+The probe has no connected clients, so it missed a slow directory query. A copy
+of a production database (407 MB, 217,129 identities, 51 clients) showed it. The
+query scanned the client list once per identity, and every identity state once
+per page. Median query time on that copy, with the count, on the development
+computer:
+
+| Request | `3ae8ab8` | First version | Now |
+| --- | ---: | ---: | ---: |
+| Search with 94 matches | 1,361 ms | 659 ms | 80 ms |
+| Search without a match | 1,711 ms | 629 ms | 69 ms |
+| Recent list | 729 ms | 742 ms | 152 ms |
+| Full list | 612 ms | 775 ms | 162 ms |
+
+The upgrade of that copy to schema 12 took 9 seconds, mostly for the backup. It
+needed up to 515 MB of extra disk space, and every existing row was unchanged.
+Later starts took less than a second. A smaller server will be slower.
