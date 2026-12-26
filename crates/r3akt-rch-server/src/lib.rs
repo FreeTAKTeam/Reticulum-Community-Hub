@@ -14937,13 +14937,15 @@ fn record_marker_activity(
         &format!("Marker {action}: {}", marker.name),
         event_payload,
     )?;
-    let telemetry = marker_telemetry_payload(event_type, marker);
-    state.record_telemetry(
-        &marker.object_destination_hash,
-        telemetry,
-        marker.updated_ts_ms / 1000,
-        Some(marker.name.clone()),
-    )?;
+    // Telemetry also goes to TAK. A picture marker stays with its team.
+    if marker.picture.is_none() {
+        state.record_telemetry(
+            &marker.object_destination_hash,
+            marker_telemetry_payload(event_type, marker),
+            marker.updated_ts_ms / 1000,
+            Some(marker.name.clone()),
+        )?;
+    }
     let fanout_summary =
         marker_fanout::fanout_marker_activity_to_recipients(state, event_type, marker)?;
     record_system_event(

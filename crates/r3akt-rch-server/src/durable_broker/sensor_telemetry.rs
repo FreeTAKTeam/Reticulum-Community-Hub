@@ -273,6 +273,10 @@ pub(super) fn collector(
         return Ok(());
     }
     for origin in unit.sensor_origins().map_err(storage)? {
+        if super::marker_audience::hidden_origin(unit, envelope.source.as_str(), &origin.origin_id)?
+        {
+            continue;
+        }
         let mut fields = fields(
             unit,
             None,
@@ -338,6 +342,11 @@ pub(super) fn dispatch_allowed(
                 .collect::<HashSet<_>>()
         });
         if members.as_ref().is_some_and(|m| !m.contains(reader)) {
+            return Ok(false);
+        }
+        if let Some(origin) = policy["originId"].as_str()
+            && super::marker_audience::hidden_origin(&mut unit, reader, origin)?
+        {
             return Ok(false);
         }
         let current = self::fields(

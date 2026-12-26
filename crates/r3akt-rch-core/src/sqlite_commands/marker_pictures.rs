@@ -2,7 +2,8 @@
 //! the marker, its stored thumbnail and its reduced image. Image bytes live
 //! in the attachment store; this table only links them.
 use super::super::{Connection, MissionCommandEnvelope, sqlite_table_has_column};
-use super::{RchCommandTransaction, RchCoreError, params};
+use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
+use r3akt_map_core::MarkerRecord;
 use rusqlite::OptionalExtension;
 use std::collections::HashSet;
 
@@ -64,7 +65,7 @@ pub(crate) fn initialize(connection: &Connection) -> Result<(), RchCoreError> {
 }
 
 /// One manifest row; the `image_*` fields are set once the reduced image is uploaded.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MarkerPictureRow {
     pub message_id: String,
     pub object_destination_hash: String,
@@ -86,6 +87,46 @@ fn file_id(value: Option<i64>) -> Result<Option<u64>, RchCoreError> {
     value
         .map(|v| u64::try_from(v).map_err(|e| RchCoreError::Decode(e.to_string())))
         .transpose()
+}
+
+/// Loads what the hub knows about the teams of `source`.
+fn teams_query(source: &str) -> MissionCommandEnvelope {
+    MissionCommandEnvelope {
+        command_id: "teams-of".into(),
+        source: r3akt_profile_rch::RchSource::new(source),
+        timestamp: String::new(),
+        command_type: "mission.marker.list".into(),
+        args: serde_json::json!({}),
+        correlation_id: None,
+        topics: Vec::new(),
+    }
+}
+
+impl RchSqliteStore {
+    /// Which of `recipients` are in the team that a marker's picture is for.
+    pub fn marker_picture_recipients(
+        &mut self,
+        marker: &MarkerRecord,
+        recipients: &[String],
+    ) -> Result<HashSet<String>, RchCoreError> {
+        // Only reads: dropping the unit of work rolls it back.
+        let mut unit = self.begin_scoped_command(&teams_query(""), false)?;
+        let picture = unit.picture_of_marker(marker)?;
+        let teams = unit.picture_teams(&picture)?;
+        for team in &teams {
+            unit.prepare_recipients(None, Some(team))?;
+        }
+        Ok(recipients
+            .iter()
+            .filter(|recipient| {
+                !unit
+                    .core
+                    .shared_team_uids_for_rem_source(recipient)
+                    .is_disjoint(&teams)
+            })
+            .cloned()
+            .collect())
+    }
 }
 
 impl RchCommandTransaction<'_> {
@@ -189,16 +230,54 @@ impl RchCommandTransaction<'_> {
 
     /// The teams that `source` is in now.
     pub fn teams_of(&mut self, source: &str) -> Result<HashSet<String>, RchCoreError> {
-        self.prepare_command(&MissionCommandEnvelope {
-            command_id: "teams-of".into(),
-            source: r3akt_profile_rch::RchSource::new(source),
-            timestamp: String::new(),
-            command_type: "mission.marker.list".into(),
-            args: serde_json::json!({}),
-            correlation_id: None,
-            topics: Vec::new(),
-        })?;
+        self.prepare_command(&teams_query(source))?;
         Ok(self.core.shared_team_uids_for_rem_source(source))
+    }
+
+    /// The teams that a picture is for: the one it was sent to, or without a
+    /// known one the teams that the marker's writer is in now.
+    pub fn picture_teams(
+        &mut self,
+        picture: &MarkerPictureRow,
+    ) -> Result<HashSet<String>, RchCoreError> {
+        match (&picture.team_uid, &picture.writer_id) {
+            (Some(team), _) => Ok(HashSet::from([team.clone()])),
+            (None, Some(writer)) => self.teams_of(writer),
+            (None, None) => Ok(HashSet::new()),
+        }
+    }
+
+    /// The team and writer of a marker's picture, whether or not the hub has
+    /// a stored picture for it.
+    pub fn picture_of_marker(
+        &self,
+        marker: &MarkerRecord,
+    ) -> Result<MarkerPictureRow, RchCoreError> {
+        let message_id = marker
+            .picture
+            .as_ref()
+            .and_then(|picture| picture.message_id.as_deref());
+        self.picture_of(&marker.object_destination_hash, message_id)
+    }
+
+    /// [`Self::picture_of_marker`] for a marker that is known by its IDs.
+    pub fn picture_of(
+        &self,
+        object_destination_hash: &str,
+        message_id: Option<&str>,
+    ) -> Result<MarkerPictureRow, RchCoreError> {
+        if let Some(message_id) = message_id
+            && let Some(row) = self.marker_picture(message_id)?
+            && row.object_destination_hash == object_destination_hash
+        {
+            return Ok(row);
+        }
+        Ok(MarkerPictureRow {
+            message_id: message_id.unwrap_or_default().into(),
+            object_destination_hash: object_destination_hash.into(),
+            writer_id: self.marker_writer(object_destination_hash)?,
+            ..MarkerPictureRow::default()
+        })
     }
 
     /// The identity that created the marker, when RCH recorded one.

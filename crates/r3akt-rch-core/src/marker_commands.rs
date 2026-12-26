@@ -1,6 +1,8 @@
 //! Marker mission commands. Marker rules (validation, identifiers, replay)
 //! live in `r3akt-map-core`; this adapter maps command args onto them.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -49,6 +51,23 @@ fn picture_from_args(
 }
 
 impl RchCore {
+    /// Sets markers aside, so that the next command runs as if they did not
+    /// exist. Hand the result to [`Self::return_markers`] afterwards: a marker
+    /// that is still missing at commit is deleted.
+    #[must_use]
+    pub fn set_markers_aside(&mut self, ids: &HashSet<String>) -> Vec<MarkerRecord> {
+        ids.iter()
+            .filter_map(|id| self.markers.remove(id))
+            .collect()
+    }
+
+    pub fn return_markers(&mut self, markers: Vec<MarkerRecord>) {
+        for marker in markers {
+            self.markers
+                .insert(marker.object_destination_hash.clone(), marker);
+        }
+    }
+
     pub(super) fn apply_marker_command(
         &mut self,
         command: &MissionCommandEnvelope,

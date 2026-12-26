@@ -114,7 +114,7 @@ fn apply_envelope_payload(
         let mut responses = if checklist {
             unit.core_mut().handle_checklist_sync_command(&mission)
         } else {
-            unit.core_mut().handle_mission_sync_command(&mission)
+            super::marker_audience::handle(unit, &mission)?
         };
         if !responses
             .iter()
@@ -236,7 +236,8 @@ fn apply_envelope_payload(
             }
             return Ok(());
         }
-        let team = command.args.get("_rem_team_uid").and_then(Value::as_str);
+        let team = super::marker_audience::relay_team(unit, &mission, &responses)?;
+        let team = team.as_deref();
         unit.prepare_recipients(None, team).map_err(storage)?;
         let mut destinations = team
             .map(|team| {

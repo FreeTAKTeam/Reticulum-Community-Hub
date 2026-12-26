@@ -15,7 +15,7 @@ use super::{
     compact_rem_command_id, compact_rem_identifier_string, iso8601_from_unix_ms,
     normalize_identity_key, outbound_identity_allowed, record_outbound_message_with_metadata,
     rem_command_transport_fields, rem_marker_telemetry_command_fields, roster_fanout_recipients,
-    unix_now_ms,
+    unix_now_ms, with_required_core_store_write,
 };
 
 fn not_attempted(reason: &str) -> Value {
@@ -44,11 +44,24 @@ fn send_to_recipients(
     reliable: bool,
     generic: Option<(&Value, &str)>,
     non_rem_skip_reason: &str,
+    picture_marker: Option<&MarkerRecord>,
 ) -> Result<Value, ApiError> {
     let recipients = roster_fanout_recipients(state, false)?;
     if recipients.is_empty() {
         return Ok(not_attempted("no_rem_or_generic_recipients"));
     }
+    // A picture marker is for the team that got the picture.
+    let picture_team = picture_marker
+        .map(|marker| {
+            let identities = recipients
+                .iter()
+                .map(|recipient| recipient.identity.clone())
+                .collect::<Vec<_>>();
+            with_required_core_store_write(state, |store| {
+                store.marker_picture_recipients(marker, &identities)
+            })
+        })
+        .transpose()?;
     if let Some(object) = metadata.as_object_mut() {
         object.insert("delivery_receipt_required".into(), json!(reliable));
         let attempts = if reliable {
@@ -85,6 +98,11 @@ fn send_to_recipients(
             Some("text_only")
         } else if !outbound_identity_allowed(state, &recipient.identity, &recipient.identity) {
             Some("outbound_policy")
+        } else if picture_team
+            .as_ref()
+            .is_some_and(|team| !team.contains(&recipient.identity))
+        {
+            Some("picture_team")
         } else if !recipient.is_rem_capable && generic.is_none() {
             Some(non_rem_skip_reason)
         } else {
@@ -164,6 +182,7 @@ pub(super) fn fanout_mission_marker_link_to_recipients(
         true,
         None,
         "rem_command_required",
+        None,
     )
 }
 
@@ -261,6 +280,7 @@ pub(super) fn fanout_marker_activity_to_recipients(
             .as_ref()
             .map(|fields| (fields, content.as_str())),
         "standard_marker_delete_unsupported",
+        marker.picture.is_some().then_some(marker),
     )
 }
 
