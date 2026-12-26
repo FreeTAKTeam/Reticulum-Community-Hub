@@ -26,8 +26,10 @@ where
         .acquire()
         .await
         .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let pool = Arc::clone(&state.store_pool);
     tokio::task::spawn_blocking(move || {
-        let store = RchSqliteStore::open_read_only(path.as_ref())
+        let store = pool
+            .read(path.as_ref())
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         operation(&store)
     })

@@ -7,7 +7,7 @@ use super::{
     normalized_delivery_state, unix_now_ms,
 };
 use axum::{Json, extract::Query};
-use r3akt_rch_core::{MessageTrafficBucket, RchSqliteStore};
+use r3akt_rch_core::MessageTrafficBucket;
 use serde::{Deserialize, Serialize};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
@@ -198,7 +198,9 @@ pub(crate) async fn chat_traffic(
     let buckets = if let Some(path) = &state.sqlite_path {
         let path = path.clone();
         tokio::task::spawn_blocking(move || {
-            RchSqliteStore::open_read_only(path.as_ref())
+            state
+                .store_pool
+                .read(path.as_ref())
                 .and_then(|store| {
                     store.message_traffic(start_ts_ms, range.bucket_ms(), range.bucket_count())
                 })

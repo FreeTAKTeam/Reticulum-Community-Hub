@@ -12,6 +12,21 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(test)]
 static STORE_OPEN_COUNTS: OnceLock<Mutex<HashMap<std::path::PathBuf, usize>>> = OnceLock::new();
 
+/// The broker lanes, in the order of their connections and error slots.
+#[derive(Clone, Copy)]
+enum Lane {
+    Application = 1,
+    Dispatch = 2,
+}
+
+/// Lanes learn of new work from its commit; polling only covers a missed signal.
+const LANE_FALLBACK: Duration = Duration::from_secs(1);
+
+/// Call after the commit that queued the work.
+fn wake(state: &AppState, lane: Lane) {
+    state.broker_lane_wakeups[lane as usize].notify_one();
+}
+
 fn storage(error: r3akt_rch_core::RchCoreError) -> ApiError {
     ApiError::ServiceUnavailable(error.to_string())
 }
@@ -25,6 +40,16 @@ fn open(state: &AppState) -> Result<RchSqliteStore, ApiError> {
     #[cfg(test)]
     record_store_open(path.as_ref());
     Ok(store)
+}
+
+/// For callers other than the lanes, which each own a connection.
+fn open_pooled(state: &AppState) -> Result<store_pool::PooledStore, ApiError> {
+    ensure_kill_switch_persistence_unlocked(state)?;
+    let path = state
+        .sqlite_path
+        .as_ref()
+        .ok_or_else(|| ApiError::ServiceUnavailable("durable broker requires RCH SQLite".into()))?;
+    state.store_pool.write(path.as_ref()).map_err(storage)
 }
 
 #[cfg(test)]
@@ -124,8 +149,12 @@ pub(super) fn spawn(state: AppState, interval: Duration) -> tokio::task::JoinHan
                                 )
                             })?;
                             match lane {
-                                0 => intake_with_store(&task_state, &task_consumer, store)
-                                    .map(|()| false),
+                                0 => {
+                                    if intake_with_store(&task_state, &task_consumer, store)? {
+                                        wake(&task_state, Lane::Application);
+                                    }
+                                    Ok(false)
+                                }
                                 1 => apply_with_store(&task_state, &task_consumer, store),
                                 2 => dispatch_with_store(&task_state, store),
                                 _ => announce_sync::poll(&task_state, &task_cursor, store),
@@ -174,18 +203,24 @@ pub(super) fn spawn(state: AppState, interval: Duration) -> tokio::task::JoinHan
                         tokio::task::yield_now().await;
                         continue;
                     }
-                    state
-                        .runtime_exit
-                        .sleep(if failures > 0 {
-                            retry_delay(failures)
-                        } else if lane == 0 {
-                            interval.max(Duration::from_millis(50))
-                        } else if lane == 3 {
-                            Duration::from_secs(30)
-                        } else {
-                            Duration::from_millis(50)
-                        })
-                        .await;
+                    let wait = if failures > 0 {
+                        retry_delay(failures)
+                    } else if lane == 0 {
+                        interval.max(Duration::from_millis(50))
+                    } else if lane == 3 {
+                        Duration::from_secs(30)
+                    } else {
+                        LANE_FALLBACK
+                    };
+                    let pause = state.runtime_exit.sleep(wait);
+                    if failures > 0 {
+                        pause.await;
+                    } else {
+                        tokio::select! {
+                            _ = pause => {}
+                            () = state.broker_lane_wakeups[lane].notified() => {}
+                        }
+                    }
                 }
             });
         }
@@ -223,14 +258,15 @@ fn intake(state: &AppState, consumer: &str) -> Result<(), ApiError> {
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     ensure_kill_switch_persistence_unlocked(state)?;
     let mut store = open(state)?;
-    intake_with_store(state, consumer, &mut store)
+    intake_with_store(state, consumer, &mut store).map(|_| ())
 }
 
+/// Whether new events were stored.
 fn intake_with_store(
     state: &AppState,
     consumer: &str,
     store: &mut RchSqliteStore,
-) -> Result<(), ApiError> {
+) -> Result<bool, ApiError> {
     ensure_kill_switch_persistence_unlocked(state)?;
     let checkpoint = store.inbox_checkpoint(consumer).map_err(storage)?;
     let plane = plane(state)?;
@@ -271,7 +307,7 @@ fn intake_with_store(
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     if batch.end == batch.start {
         record_reticulumd_inbound_worker_event_poll(state, 0, 0, 0, None, None, None);
-        return Ok(());
+        return Ok(false);
     }
     let local = InboxBatch {
         journal_id: batch.journal_id.0.clone(),
@@ -302,7 +338,7 @@ fn intake_with_store(
         })
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     record_reticulumd_inbound_worker_event_poll(state, 0, 0, 0, None, None, None);
-    Ok(())
+    Ok(true)
 }
 
 pub(super) fn diagnostics(state: &AppState) -> Result<Value, ApiError> {
@@ -319,7 +355,7 @@ pub(super) fn diagnostics(state: &AppState) -> Result<Value, ApiError> {
         .read()
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     ensure_kill_switch_persistence_unlocked(state)?;
-    let mut store = open(state)?;
+    let mut store = open_pooled(state)?;
     let consumer = store.durable_consumer_id().map_err(storage)?;
     let checkpoint = store.inbox_checkpoint(&consumer).map_err(storage)?;
     let storage = store.durable_broker_diagnostics().map_err(storage)?;

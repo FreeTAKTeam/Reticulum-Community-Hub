@@ -1,6 +1,6 @@
 //! Native sensor projection and explicit operator/TAK updates through the existing authenticated API.
 use super::{
-    ApiError, AppState, Deserialize, Json, RchSqliteStore, State, Value,
+    ApiError, AppState, Deserialize, Json, State, Value, commit_order,
     ensure_kill_switch_persistence_unlocked, json, unix_now_ms,
 };
 const DEFAULT_TTL_MS: u64 = 300_000;
@@ -20,7 +20,9 @@ pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Value>, A
         .sqlite_path
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("sensor persistence requires SQLite".into()))?;
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let mut store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     let ttl = store
         .setting_values(["sensor_telemetry_ttl_ms"])
@@ -66,14 +68,13 @@ pub(crate) async fn update(
     let source = state.reticulumd_source.as_deref().ok_or_else(|| {
         ApiError::ServiceUnavailable("sensor writer requires configured RCH destination".into())
     })?;
-    let mut markers = state
-        .markers
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let order = commit_order::begin(&state)?;
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     let mut unit = store
-        .begin_r3akt_command()
+        .begin_operator_sensor()
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     unit.stage_operator_sensor(
         source,
@@ -98,6 +99,7 @@ pub(crate) async fn update(
         .commit_delta()
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?;
     let markers_changed = delta.before.markers != delta.after.markers;
+    let mut markers = commit_order::write(&state.markers)?;
     for before in &delta.before.markers {
         markers.remove(&before.object_destination_hash);
     }
@@ -105,6 +107,7 @@ pub(crate) async fn update(
         markers.insert(after.object_destination_hash.clone(), after);
     }
     drop(markers);
+    drop(order);
     if markers_changed {
         super::notify_markers_changed(&state);
     }

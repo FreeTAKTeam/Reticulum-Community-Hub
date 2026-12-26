@@ -1,10 +1,13 @@
+#[cfg(test)]
+use super::open;
 use super::{
-    ApiError, AppState, CoreMessageRecord, DurableOutboundIntent, OutboundMessageRecord,
-    RchCommandTransaction, Value, broadcast_message_event, broker,
-    ensure_kill_switch_persistence_unlocked, json, merge_delivery_metadata, open,
-    outbound_destination_text_only, outbound_destinations, outbound_identity_allowed,
-    outbound_lxmf_content, outbound_lxmf_fields, outbound_lxmf_title, plane,
-    record_system_event_best_effort, sha256_lower_hex, storage,
+    ApiError, AppState, CoreMessageRecord, DurableOutboundIntent, Lane, OutboundMessageRecord,
+    RchCommandTransaction, SystemEventRecord, Value, broadcast_message_event,
+    broadcast_system_event, broker, commit_order, commit_order::CommitOrder,
+    ensure_kill_switch_persistence_unlocked, json, merge_delivery_metadata, new_system_event,
+    open_pooled, outbound_destination_text_only, outbound_destinations, outbound_identity_allowed,
+    outbound_lxmf_content, outbound_lxmf_fields, outbound_lxmf_title, plane, publish_system_events,
+    sha256_lower_hex, storage, wake,
 };
 #[cfg(test)]
 pub(crate) fn dispatch(state: &AppState) -> Result<bool, ApiError> {
@@ -102,26 +105,13 @@ pub(super) fn dispatch_with_store(
             Err(error) => return Err(ApiError::ServiceUnavailable(error.to_string())),
         },
     };
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let order = commit_order::begin(state)?;
     let record = OutboundMessageRecord::from(
         store
             .record_broker_admission(&receipt.operation_id, &receipt.message_id)
             .map_err(storage)?,
     );
-    if let Some(existing) = messages
-        .iter_mut()
-        .find(|m| m.message_id == record.message_id)
-    {
-        *existing = record.clone();
-    } else {
-        messages.push(record.clone());
-    }
-    super::super::message_residency::bound(state, &mut messages, &[&record.message_id])?;
-    drop(messages);
-    broadcast_message_event(state, &record);
+    publish_message(state, order, &record)?;
     Ok(true)
 }
 
@@ -137,22 +127,7 @@ fn record_without_recipients(
         &mut message.delivery_metadata,
         json!({"dispatch_status":"failed","drop_reason":"no_recipients","acked":false,"fanout_count":0,"targeted_recipient_count":0,"receipt_pending":false,"retry_scheduled":false}),
     );
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut store = open(state)?;
-    let unit = store.begin_outbound_application().map_err(storage)?;
-    unit.stage_message(&CoreMessageRecord::from(message.clone()))
-        .map_err(storage)?;
-    unit.commit().map_err(storage)?;
-    messages.push(message.clone());
-    super::super::message_residency::bound(state, &mut messages, &[&message.message_id])?;
-    drop(messages);
-    broadcast_message_event(state, &message);
-    record_message_sent(state, &message);
-    record_system_event_best_effort(
-        state,
+    let failed = new_system_event(
         "message_failed",
         "Message failed",
         json!({
@@ -162,13 +137,18 @@ fn record_without_recipients(
             "drop_reason": "no_recipients",
         }),
     );
+    commit_queued(state, |unit| {
+        unit.stage_message(&CoreMessageRecord::from(message.clone()))
+            .map_err(storage)?;
+        Ok(((), vec![message.clone()], vec![failed]))
+    })?;
     Ok(message)
 }
 
 /// Northbound and inbound-generated replies share the same persisted operation admission owner.
 pub(crate) fn queue_northbound(
     state: &AppState,
-    mut message: OutboundMessageRecord,
+    message: OutboundMessageRecord,
 ) -> Result<OutboundMessageRecord, ApiError> {
     let _quiescence = state
         .broker_work_gate
@@ -186,20 +166,10 @@ pub(crate) fn queue_northbound(
             (destination, text_only)
         })
         .collect::<Vec<_>>();
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut store = open(state)?;
-    let unit = store.begin_outbound_application().map_err(storage)?;
-    message = stage_business_message(&unit, message, destinations)?;
-    unit.commit().map_err(storage)?;
-    messages.push(message.clone());
-    super::super::message_residency::bound(state, &mut messages, &[&message.message_id])?;
-    drop(messages);
-    broadcast_message_event(state, &message);
-    record_message_sent(state, &message);
-    Ok(message)
+    commit_queued(state, |unit| {
+        let message = stage_business_message(unit, message, destinations)?;
+        Ok((message.clone(), vec![message], Vec::new()))
+    })
 }
 
 /// Saves a change and queues the messages that tell about it, all or nothing.
@@ -215,37 +185,81 @@ pub(crate) fn queue_with_change<T>(
         .read()
         .map_err(|e| ApiError::Internal(e.to_string()))?;
     ensure_kill_switch_persistence_unlocked(state)?;
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut store = open(state)?;
+    commit_queued(state, |unit| {
+        let (outcome, queued) = change(unit)?;
+        let queued = queued
+            .into_iter()
+            .map(|message| {
+                let destinations = message.destination.iter().map(|d| (d.clone(), false));
+                let destinations = destinations.collect();
+                stage_business_message(unit, message, destinations)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((outcome, queued, Vec::new()))
+    })
+}
+
+/// Commits staged messages together with their `message_sent` events and any further events,
+/// then publishes them and wakes the dispatch lane.
+fn commit_queued<T>(
+    state: &AppState,
+    stage: impl FnOnce(
+        &mut RchCommandTransaction<'_>,
+    ) -> Result<(T, Vec<OutboundMessageRecord>, Vec<SystemEventRecord>), ApiError>,
+) -> Result<T, ApiError> {
+    let order = commit_order::begin(state)?;
+    let mut store = open_pooled(state)?;
     let mut unit = store.begin_outbound_application().map_err(storage)?;
-    let (outcome, queued) = change(&mut unit)?;
-    let queued = queued
-        .into_iter()
-        .map(|message| {
-            let destinations = message.destination.iter().map(|d| (d.clone(), false));
-            let destinations = destinations.collect();
-            stage_business_message(&unit, message, destinations)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let (outcome, queued, further) = stage(&mut unit)?;
+    let mut events = queued.iter().map(message_sent_event).collect::<Vec<_>>();
+    events.extend(further);
+    for event in &events {
+        unit.stage_system_event(event).map_err(storage)?;
+    }
     unit.commit().map_err(storage)?;
+    drop(store);
     let touched: Vec<&str> = queued.iter().map(|m| m.message_id.as_str()).collect();
+    let mut messages = commit_order::write(&state.messages)?;
     messages.extend(queued.iter().cloned());
     super::super::message_residency::bound(state, &mut messages, &touched)?;
     drop(messages);
+    publish_system_events(state, &events)?;
+    drop(order);
+    wake(state, Lane::Dispatch);
     for message in &queued {
         broadcast_message_event(state, message);
-        record_message_sent(state, message);
+    }
+    for event in &events {
+        broadcast_system_event(state, event);
     }
     Ok(outcome)
 }
 
+/// Shows a message that was just committed again.
+fn publish_message(
+    state: &AppState,
+    order: CommitOrder<'_>,
+    record: &OutboundMessageRecord,
+) -> Result<(), ApiError> {
+    let mut messages = commit_order::write(&state.messages)?;
+    if let Some(existing) = messages
+        .iter_mut()
+        .find(|m| m.message_id == record.message_id)
+    {
+        *existing = record.clone();
+    } else {
+        messages.push(record.clone());
+    }
+    super::super::message_residency::bound(state, &mut messages, &[&record.message_id])?;
+    drop(messages);
+    drop(order);
+    broadcast_message_event(state, record);
+    Ok(())
+}
+
 /// Python RCH logs `message_sent` for every recorded outbound message.
-fn record_message_sent(state: &AppState, message: &OutboundMessageRecord) {
-    record_system_event_best_effort(
-        state,
+fn message_sent_event(message: &OutboundMessageRecord) -> SystemEventRecord {
+    new_system_event(
         "message_sent",
         "Message sent from hub",
         json!({
@@ -255,7 +269,7 @@ fn record_message_sent(state: &AppState, message: &OutboundMessageRecord) {
             "delivery_method": message.delivery_method,
             "delivery_state": message.delivery_state,
         }),
-    );
+    )
 }
 
 pub(super) fn stage_business_message(
@@ -335,25 +349,12 @@ fn reject_dispatch(
     operation: &str,
     reason: &str,
 ) -> Result<(), ApiError> {
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    let order = commit_order::begin(state)?;
     let record = OutboundMessageRecord::from(
         store
             .reject_broker_intent(operation, reason)
             .map_err(storage)?,
     );
-    if let Some(existing) = messages
-        .iter_mut()
-        .find(|m| m.message_id == record.message_id)
-    {
-        *existing = record.clone();
-    } else {
-        messages.push(record.clone());
-    }
-    super::super::message_residency::bound(state, &mut messages, &[&record.message_id])?;
-    drop(messages);
-    broadcast_message_event(state, &record);
+    publish_message(state, order, &record)?;
     Ok(())
 }

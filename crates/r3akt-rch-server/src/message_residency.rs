@@ -1,7 +1,7 @@
 //! Presentation budgeting and durable history; active delivery stays in the broker ledger.
 use super::{
     ApiError, AppState, ChatAttachmentRecord, Duration, Instant, Ordering, OutboundMessageRecord,
-    RchSqliteStore, Value, json,
+    Value, json,
 };
 
 pub(super) fn estimated_bytes(message: &OutboundMessageRecord) -> usize {
@@ -74,7 +74,9 @@ pub(super) fn diagnostics(state: &AppState) -> Result<Value, ApiError> {
         .sqlite_path
         .as_ref()
         .map(|path| {
-            RchSqliteStore::open_read_only(path.as_ref())
+            state
+                .store_pool
+                .read(path.as_ref())
                 .and_then(|store| store.message_history_counts())
         })
         .transpose()

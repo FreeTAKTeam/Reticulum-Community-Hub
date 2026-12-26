@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use r3akt_rch_core::{RchSqliteStore, VideoStreamRow};
+use r3akt_rch_core::VideoStreamRow;
 use r3akt_video::mediamtx::StreamFacts;
 use r3akt_video::{MediaState, VideoAnnouncement};
 use serde_json::json;
@@ -74,7 +74,9 @@ fn registered_streams(state: &AppState) -> Result<Vec<VideoStreamRow>, String> {
         .sqlite_path
         .as_deref()
         .ok_or("video needs the RCH database")?;
-    RchSqliteStore::open_read_only(path)
+    state
+        .store_pool
+        .read(path)
         .and_then(|store| store.video_streams())
         .map_err(|error| format!("read streams: {error}"))
 }

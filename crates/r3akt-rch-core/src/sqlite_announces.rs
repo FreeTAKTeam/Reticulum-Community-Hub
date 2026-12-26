@@ -3,7 +3,6 @@ use super::{
     encode_msgpack, normalize_hash, params,
 };
 use rusqlite::OptionalExtension;
-use std::collections::{BTreeMap, HashSet};
 
 #[derive(Debug, Default)]
 pub struct IdentityAnnounceSummary {
@@ -13,13 +12,17 @@ pub struct IdentityAnnounceSummary {
     pub recent: Vec<IdentityAnnounceRecord>,
 }
 
+fn json_list(values: &[String]) -> Result<String, RchCoreError> {
+    serde_json::to_string(values).map_err(|error| RchCoreError::Encode(error.to_string()))
+}
+
 impl RchSqliteStore {
     /// Read counts and at most ten payloads from one consistent `SQLite` snapshot.
     pub fn identity_announce_summary(
         &self,
         fresh_cutoff_ms: i64,
     ) -> Result<IdentityAnnounceSummary, RchCoreError> {
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = self.read_transaction()?;
         let total =
             transaction.query_row("SELECT COUNT(*) FROM rch_identity_announces", [], |row| {
                 super::sqlite_read_usize(row, 0)
@@ -72,30 +75,23 @@ impl RchSqliteStore {
         if destinations.is_empty() {
             return Ok(0);
         }
-        let transaction = self.connection.unchecked_transaction()?;
-        let missing = {
-            let mut statement = transaction.prepare(
-                "SELECT EXISTS(
-                SELECT 1 FROM rch_identity_announces WHERE normalized_destination_hash = ?1
-                UNION ALL
-                SELECT 1 FROM rch_identity_announces WHERE normalized_announced_identity_hash = ?1
-             )",
-            )?;
-            let mut missing = 0;
-            for destination in destinations {
-                let known = if let Some(destination) = normalize_hash(Some(destination)) {
-                    statement.query_row([destination], |row| row.get::<_, bool>(0))?
-                } else {
-                    false
-                };
-                if !known {
-                    missing += 1;
-                }
+        let mut missing = 0;
+        let mut known = Vec::with_capacity(destinations.len());
+        for destination in destinations {
+            match normalize_hash(Some(destination)) {
+                Some(destination) => known.push(destination),
+                None => missing += 1,
             }
-            missing
-        };
-        transaction.commit()?;
-        Ok(missing)
+        }
+        let unannounced = self
+            .connection
+            .prepare_cached(
+                "SELECT COUNT(*) FROM json_each(?1) wanted
+                 WHERE NOT EXISTS(SELECT 1 FROM rch_identity_announces WHERE normalized_destination_hash=wanted.value)
+                   AND NOT EXISTS(SELECT 1 FROM rch_identity_announces WHERE normalized_announced_identity_hash=wanted.value)",
+            )?
+            .query_row([json_list(&known)?], |row| super::sqlite_read_usize(row, 0))?;
+        Ok(missing + unannounced)
     }
 
     /// Read only destination/announced-identity matches, preserving the full
@@ -113,33 +109,25 @@ impl RchSqliteStore {
         if identities.is_empty() {
             return Ok(Vec::new());
         }
-        let records = {
-            let mut statement = self.connection.prepare(
-                "SELECT destination_hash, payload FROM rch_identity_announces
-                 WHERE normalized_destination_hash = ?1
-                 UNION ALL
-                 SELECT destination_hash, payload FROM rch_identity_announces
-                 WHERE normalized_announced_identity_hash = ?1",
-            )?;
-            let mut seen = HashSet::new();
-            let mut payloads = BTreeMap::new();
-            for identity in identities {
-                let Some(identity) = normalize_hash(Some(identity)) else {
-                    continue;
-                };
-                if !seen.insert(identity.clone()) {
-                    continue;
-                }
-                let mut rows = statement.query([identity])?;
-                while let Some(row) = rows.next()? {
-                    payloads.insert(row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?);
-                }
-            }
-            payloads
-                .into_values()
-                .map(|payload| decode_msgpack(&payload))
-                .collect::<Result<Vec<_>, _>>()?
-        };
+        let wanted = identities
+            .iter()
+            .filter_map(|identity| normalize_hash(Some(identity)))
+            .collect::<Vec<_>>();
+        let mut statement = self.connection.prepare_cached(
+            "SELECT payload FROM rch_identity_announces WHERE destination_hash IN (
+                SELECT destination_hash FROM rch_identity_announces
+                WHERE normalized_destination_hash IN (SELECT value FROM json_each(?1))
+                UNION
+                SELECT destination_hash FROM rch_identity_announces
+                WHERE normalized_announced_identity_hash IN (SELECT value FROM json_each(?1))
+             ) ORDER BY destination_hash",
+        )?;
+        let mut rows = statement.query([json_list(&wanted)?])?;
+        let mut records = Vec::new();
+        while let Some(row) = rows.next()? {
+            let payload = row.get_ref(0)?.as_bytes().map_err(rusqlite::Error::from)?;
+            records.push(decode_msgpack(payload)?);
+        }
         Ok(records)
     }
 
@@ -152,7 +140,7 @@ impl RchSqliteStore {
         if identities.is_empty() {
             return Ok(false);
         }
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = self.read_transaction()?;
         let found = {
             let mut statement = transaction.prepare(
                 "SELECT EXISTS(

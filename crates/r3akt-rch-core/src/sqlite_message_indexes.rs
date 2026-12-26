@@ -305,7 +305,7 @@ mod tests {
             .connection
             .query_row("SELECT payload FROM rch_messages", [], |row| row.get(0))
             .expect("bytes");
-        store.connection.execute_batch("DROP INDEX idx_rch_messages_identity;DELETE FROM rch_schema_migrations WHERE version=11;UPDATE rch_settings SET setting_value='10' WHERE setting_key='schema_version';").expect("schema 10 fixture");
+        store.connection.execute_batch("DROP INDEX idx_rch_messages_identity;DELETE FROM rch_schema_migrations WHERE version>=11;ALTER TABLE rch_broker_dispatch DROP COLUMN destination;UPDATE rch_settings SET setting_value='10' WHERE setting_key='schema_version';").expect("schema 10 fixture");
         store
             .connection
             .execute(
@@ -343,14 +343,14 @@ mod tests {
             description.contains("archived 1 case-duplicate rows"),
             "{description}"
         );
-        assert_eq!(store.schema_version().expect("version"), "11");
+        assert_eq!(store.schema_version().expect("version"), "12");
         drop(store);
         assert_eq!(
             RchSqliteStore::open(&path)
                 .expect("restart")
                 .schema_version()
                 .expect("version"),
-            "11"
+            "12"
         );
         assert!(directory.join("state.db.pre-migration-v11.bak").exists());
         std::fs::remove_dir_all(directory).expect("cleanup");

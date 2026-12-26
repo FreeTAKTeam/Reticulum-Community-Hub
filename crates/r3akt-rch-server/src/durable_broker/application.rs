@@ -2,10 +2,11 @@ use super::envelope::apply_envelope;
 #[cfg(test)]
 use super::open;
 use super::{
-    ApiError, AppState, ClientRecord, MarkerRecord, OutboundMessageRecord, SubscriberRecord,
+    ApiError, AppState, ClientRecord, Lane, MarkerRecord, OutboundMessageRecord, SubscriberRecord,
     TopicRecord, Value, ZoneRecord, broadcast_message_event, broadcast_system_event,
-    broadcast_telemetry_event, ensure_kill_switch_persistence_unlocked, json,
-    normalize_identity_key, notify_markers_changed, storage, unix_now_ms,
+    broadcast_telemetry_event, commit_order, ensure_kill_switch_persistence_unlocked, json,
+    normalize_identity_key, notify_markers_changed, publish_system_events, storage, unix_now_ms,
+    wake,
 };
 #[cfg(test)]
 pub(super) fn apply(state: &AppState, consumer: &str) -> Result<bool, ApiError> {
@@ -53,77 +54,8 @@ pub(super) fn apply_with_store(
     } else {
         None
     };
-    // Same lock order as HTTP writers: projections precede the SQLite write reservation.
-    // Outbound admission and delivery receipts only mutate `messages` and `system_events`,
-    // so skip locking the other 6 projections on those hot paths.
-    let mut markers = if is_inbound {
-        Some(
-            state
-                .markers
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut zones = if is_inbound {
-        Some(
-            state
-                .zones
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut clients = if is_inbound {
-        Some(
-            state
-                .clients
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut topics = if is_inbound {
-        Some(
-            state
-                .topics
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut subscribers = if is_inbound {
-        Some(
-            state
-                .subscribers
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
-    let mut messages = state
-        .messages
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut system_events = state
-        .system_events
-        .write()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
-    let mut telemetry_records = if is_inbound {
-        Some(
-            state
-                .telemetry_records
-                .write()
-                .map_err(|e| ApiError::Internal(e.to_string()))?,
-        )
-    } else {
-        None
-    };
+    // Same order as HTTP writers: projections change only once this input is committed.
+    let order = commit_order::begin(state)?;
     let mut unit = store
         .begin_inbox_application(consumer, &event, false)
         .map_err(storage)?;
@@ -259,51 +191,45 @@ pub(super) fn apply_with_store(
     let delta = unit.commit_delta().map_err(storage)?;
     super::super::message_residency::record_command(state, &delta);
     let markers_changed = is_inbound && delta.before.markers != delta.after.markers;
-    if let Some(markers) = markers.as_mut() {
+    // Outbound admissions and receipts change only messages and events.
+    if is_inbound {
         publish_delta(
-            markers,
+            &mut *commit_order::write(&state.markers)?,
             &delta.before.markers,
             delta.after.markers,
             |r| r.object_destination_hash.clone(),
             MarkerRecord::from,
         );
-    }
-    if let Some(zones) = zones.as_mut() {
         publish_delta(
-            zones,
+            &mut *commit_order::write(&state.zones)?,
             &delta.before.zones,
             delta.after.zones,
             |r| r.zone_id.clone(),
             ZoneRecord::from,
         );
-    }
-    if let Some(clients) = clients.as_mut() {
         publish_delta(
-            clients,
+            &mut *commit_order::write(&state.clients)?,
             &delta.before.clients,
             delta.after.clients,
             |r| normalize_identity_key(&r.identity).unwrap_or_else(|| r.identity.clone()),
             ClientRecord::from,
         );
-    }
-    if let Some(topics) = topics.as_mut() {
         publish_delta(
-            topics,
+            &mut *commit_order::write(&state.topics)?,
             &delta.before.topics,
             delta.after.topics,
             |r| r.topic_id.clone(),
             TopicRecord::from,
         );
-    }
-    if let Some(subscribers) = subscribers.as_mut() {
         publish_delta(
-            subscribers,
+            &mut *commit_order::write(&state.subscribers)?,
             &delta.before.subscribers,
             delta.after.subscribers,
             |r| SubscriberRecord::from(r.clone()).subscriber_id,
             SubscriberRecord::from,
         );
     }
+    let mut messages = commit_order::write(&state.messages)?;
     for record in &published {
         if let Some(existing) = messages
             .iter_mut()
@@ -322,28 +248,26 @@ pub(super) fn apply_with_store(
             .map(|record| record.message_id.as_str())
             .collect::<Vec<_>>(),
     )?;
+    drop(messages);
     // Read only the bounded number of diagnostics staged by this input, rather
     // than decoding the presentation history on every ordinary upload/message.
     let committed_events = store
         .list_system_events_page(system_event_count.min(200), 0)
         .map_err(storage)?;
+    let system_events = commit_order::read(&state.system_events)?;
     let new_events = committed_events
-        .iter()
+        .into_iter()
+        .rev()
         .filter(|event| {
             !system_events
                 .iter()
                 .any(|old| old.event_id == event.event_id)
         })
-        .cloned()
         .collect::<Vec<_>>();
-    for event in new_events.iter().rev() {
-        system_events.push(event.clone());
-    }
-    if system_events.len() > 200 {
-        let excess = system_events.len() - 200;
-        system_events.drain(..excess);
-    }
-    if let Some(telemetry_records) = telemetry_records.as_mut() {
+    drop(system_events);
+    publish_system_events(state, &new_events)?;
+    if !telemetry.is_empty() {
+        let mut telemetry_records = commit_order::write(&state.telemetry_records)?;
         for record in &telemetry {
             telemetry_records.retain(|old| {
                 !old.peer_destination
@@ -352,15 +276,10 @@ pub(super) fn apply_with_store(
             telemetry_records.push(record.clone());
         }
     }
-    drop(telemetry_records);
-    drop(system_events);
-    drop(messages);
-    drop(subscribers);
-    drop(topics);
-    drop(clients);
-    drop(zones);
-    drop(markers);
-    for event in new_events.into_iter().rev() {
+    drop(order);
+    // Replies staged by this input are waiting for dispatch.
+    wake(state, Lane::Dispatch);
+    for event in new_events {
         broadcast_system_event(state, &event);
     }
     for record in telemetry {

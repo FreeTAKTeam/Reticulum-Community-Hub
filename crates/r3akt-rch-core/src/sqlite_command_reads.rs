@@ -22,6 +22,8 @@ pub(super) struct ReadSet<'a> {
     connection: &'a Connection,
     pub snapshot: RchCoreSnapshot,
     queried: HashSet<(String, String, Option<String>)>,
+    /// Rows already in the snapshot: one row is often reachable through several columns.
+    loaded: HashSet<(String, i64)>,
     pub rows: usize,
     pub bytes: usize,
     pub authorization: Option<bool>,
@@ -32,6 +34,7 @@ impl<'a> ReadSet<'a> {
             connection,
             snapshot: RchCore::new().snapshot(),
             queried: HashSet::new(),
+            loaded: HashSet::new(),
             rows: 0,
             bytes: 0,
             authorization: None,
@@ -50,10 +53,10 @@ impl<'a> ReadSet<'a> {
             return Ok(vec![]);
         }
         let sql = if column.is_empty() {
-            format!("SELECT payload FROM {table}")
+            format!("SELECT rowid,payload FROM {table}")
         } else {
             format!(
-                "SELECT payload FROM {table} WHERE {column}=?1{}",
+                "SELECT rowid,payload FROM {table} WHERE {column}=?1{}",
                 if table == "rch_messages" && column == "message_id" {
                     " COLLATE NOCASE"
                 } else {
@@ -61,7 +64,7 @@ impl<'a> ReadSet<'a> {
                 }
             )
         };
-        let mut statement = self.connection.prepare(&sql)?;
+        let mut statement = self.connection.prepare_cached(&sql)?;
         let mut rows = if let Some(key) = key {
             statement.query([key])?
         } else {
@@ -69,11 +72,14 @@ impl<'a> ReadSet<'a> {
         };
         let mut values = Vec::new();
         while let Some(row) = rows.next()? {
-            let payload: Vec<u8> = row.get(0)?;
+            let payload = row.get_ref(1)?.as_bytes().map_err(rusqlite::Error::from)?;
             self.rows += 1;
             self.bytes = self.bytes.saturating_add(payload.len());
+            if !self.loaded.insert((table.into(), row.get(0)?)) {
+                continue;
+            }
             values.push(
-                decode_msgpack(&payload).map_err(|error| {
+                decode_msgpack(payload).map_err(|error| {
                     RchCoreError::Decode(format!("command read {table}: {error}"))
                 })?,
             );
@@ -85,22 +91,22 @@ macro_rules! select {
     ($r:ident,$field:ident,$table:literal,$column:literal,$key:expr) => {
         if let Some(key) = ($key).as_deref() {
             let records = $r.read($table, $column, Some(key))?;
-            for record in records {
-                if !$r.snapshot.$field.contains(&record) {
-                    $r.snapshot.$field.push(record);
-                }
-            }
+            $r.snapshot.$field.extend(records);
         }
     };
 }
 macro_rules! all {
     ($r:ident,$field:ident,$table:literal) => {
         let records = $r.read($table, "", None)?;
-        for record in records {
-            if !$r.snapshot.$field.contains(&record) {
-                $r.snapshot.$field.push(record);
-            }
-        }
+        $r.snapshot.$field.extend(records);
+    };
+}
+/// Walks the records loaded so far. The body may load more of them; the next pass sees those.
+macro_rules! each {
+    ($r:ident,$field:ident,$record:ident,$body:block) => {
+        let records = std::mem::take(&mut $r.snapshot.$field);
+        for $record in &records $body
+        $r.snapshot.$field.splice(0..0, records);
     };
 }
 fn text(args: &Value, keys: &[&str]) -> Option<String> {

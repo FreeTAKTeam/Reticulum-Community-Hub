@@ -1,5 +1,6 @@
 use super::{
-    ApiError, AppState, HeaderMap, MarkerRecord, persist_marker_row, with_required_core_store_write,
+    ApiError, AppState, HeaderMap, MarkerRecord, commit_order, persist_marker_row,
+    with_required_core_store_write,
 };
 use r3akt_map_core::idempotency;
 use r3akt_rch_core::MarkerCreation;
@@ -27,10 +28,7 @@ pub(super) fn persist(
     marker: MarkerRecord,
     key: Option<&str>,
 ) -> Result<(MarkerRecord, bool), ApiError> {
-    let mut markers = state
-        .markers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let _order = commit_order::begin(state)?;
     let (marker, created) = if let Some(key) = key {
         let command_id = idempotency::command_id(key);
         let fingerprint = idempotency::creation_fingerprint(&marker);
@@ -52,7 +50,8 @@ pub(super) fn persist(
     // A replay returns its original creation response without restoring old
     // marker fields or reviving a subsequently deleted marker in a projection.
     if created {
-        markers.insert(marker.object_destination_hash.clone(), marker.clone());
+        commit_order::write(&state.markers)?
+            .insert(marker.object_destination_hash.clone(), marker.clone());
     }
     Ok((marker, created))
 }

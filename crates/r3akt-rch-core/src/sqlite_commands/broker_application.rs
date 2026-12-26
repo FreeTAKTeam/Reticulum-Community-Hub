@@ -6,6 +6,22 @@ use super::{
 };
 use rusqlite::OptionalExtension;
 
+/// Newest events kept; IDs increase by one per insert, so the older ones are one key range.
+const SYSTEM_EVENT_WINDOW: i64 = 200;
+
+pub(crate) fn insert_system_event(
+    transaction: &Transaction<'_>,
+    record: &super::super::SystemEventRecord,
+) -> Result<(), RchCoreError> {
+    transaction
+        .prepare_cached("INSERT INTO rch_system_events(event_id,payload) VALUES(?1,?2)")?
+        .execute(params![record.event_id, encode_msgpack(record)?])?;
+    transaction
+        .prepare_cached("DELETE FROM rch_system_events WHERE id<=?1")?
+        .execute([transaction.last_insert_rowid() - SYSTEM_EVENT_WINDOW])?;
+    Ok(())
+}
+
 impl RchSqliteStore {
     pub fn begin_outbound_application(
         &mut self,
@@ -13,22 +29,7 @@ impl RchSqliteStore {
         self.enable_durable_inbox()?;
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
-        let core = RchCore::new();
-        let before = core.snapshot();
-        Ok(RchCommandTransaction {
-            changes_before: transaction.total_changes(),
-            started: std::time::Instant::now(),
-            transaction,
-            before,
-            core,
-            checklist: false,
-            inbox: None,
-            rejection: None,
-            staged_outbound_intents: std::cell::Cell::new(0),
-            domain_snapshot: false,
-            rows_read: 0,
-            payload_bytes_read: 0,
-        })
+        Ok(RchCommandTransaction::empty(transaction, false, false))
     }
     pub fn begin_inbox_application(
         &mut self,
@@ -41,30 +42,18 @@ impl RchSqliteStore {
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
         // No announce/message history is decoded. Authorization and routing rows share this snapshot.
         let domain_snapshot = matches!(event.event_type.as_str(), "inbound" | "bootstrap_message");
-        let core = RchCore::new();
-        let before = core.snapshot();
-        let mut unit = RchCommandTransaction {
-            changes_before: transaction.total_changes(),
-            started: std::time::Instant::now(),
-            transaction,
-            before,
-            core,
-            checklist,
-            inbox: None,
-            rejection: None,
-            staged_outbound_intents: std::cell::Cell::new(0),
-            domain_snapshot,
-            rows_read: 0,
-            payload_bytes_read: 0,
-        };
-        let (journal,position,payload,status):(String,i64,String,String)=unit.transaction.query_row("SELECT i.journal_id,i.position,i.payload,i.status FROM rch_broker_inbox i JOIN rch_broker_checkpoint c USING(journal_id) WHERE c.consumer_id=?1 AND i.status NOT IN ('applied','rejected') ORDER BY i.position LIMIT 1",[consumer],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
-        let saved: super::super::InboxEvent =
-            serde_json::from_str(&payload).map_err(|e| RchCoreError::Decode(e.to_string()))?;
+        let mut unit = RchCommandTransaction::empty(transaction, checklist, domain_snapshot);
+        // Intake fingerprints each position and refuses different content for it, so the
+        // position and type identify the event `next_inbox_event` decoded.
+        let (journal, position, event_type, status): (String, i64, String, String) =
+            unit.transaction.query_row(
+                "SELECT i.journal_id,i.position,i.event_type,i.status FROM rch_broker_inbox i JOIN rch_broker_checkpoint c USING(journal_id) WHERE c.consumer_id=?1 AND i.status NOT IN ('applied','rejected') ORDER BY i.position LIMIT 1",
+                [consumer],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )?;
         if super::super::sqlite_u64(event.position)? != position
-            || serde_json::to_string(event).map_err(|e| RchCoreError::Encode(e.to_string()))?
-                != payload
+            || event.event_type != event_type
             || status != "stored"
-            || saved.position != event.position
         {
             return Err(RchCoreError::RecoveryRequired(
                 "application did not match the oldest pending immutable event".into(),
@@ -127,13 +116,7 @@ impl RchCommandTransaction<'_> {
         &self,
         record: &super::super::SystemEventRecord,
     ) -> Result<(), RchCoreError> {
-        self.transaction
-            .prepare_cached("INSERT INTO rch_system_events(event_id,payload) VALUES(?1,?2)")?
-            .execute(params![record.event_id, encode_msgpack(record)?])?;
-        self.transaction
-            .prepare_cached("DELETE FROM rch_system_events WHERE id NOT IN (SELECT id FROM rch_system_events ORDER BY id DESC LIMIT 200)")?
-            .execute([])?;
-        Ok(())
+        insert_system_event(&self.transaction, record)
     }
     pub fn stage_outbound_intent(
         &self,
@@ -183,8 +166,16 @@ impl RchCommandTransaction<'_> {
         }
         super::super::sqlite_message_history::write_message(&self.transaction, &intent.message)?;
         self.transaction
-            .prepare_cached("INSERT INTO rch_broker_dispatch(operation_id,message_id,payload,state,daemon_message_id) VALUES(?1,?2,?3,'pending',NULL)")?
-            .execute(params![operation_id, intent.message.message_id, payload])?;
+            .prepare_cached("INSERT INTO rch_broker_dispatch(operation_id,message_id,payload,state,daemon_message_id,destination) VALUES(?1,?2,?3,'pending',NULL,?4)")?
+            .execute(params![
+                operation_id,
+                intent.message.message_id,
+                payload,
+                intent
+                    .request
+                    .get("destination")
+                    .and_then(serde_json::Value::as_str)
+            ])?;
         self.transaction
             .prepare_cached(
                 "UPDATE rch_broker_profile SET outbox_bytes=outbox_bytes+?1 WHERE singleton=1",

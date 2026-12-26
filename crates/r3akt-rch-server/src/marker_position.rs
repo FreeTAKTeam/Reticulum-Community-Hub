@@ -1,5 +1,5 @@
 use super::{
-    ApiError, AppState, MarkerRecord, iso8601_from_unix_ms, marker_not_found,
+    ApiError, AppState, MarkerRecord, commit_order, iso8601_from_unix_ms, marker_not_found,
     normalize_optional_text, record_marker_activity_after_commit, unix_now_ms,
     with_required_core_store_write,
 };
@@ -55,24 +55,22 @@ pub(super) async fn patch_marker_position(
         }
     };
     let marker = {
-        let mut markers = state
-            .markers
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let _order = commit_order::begin(&state)?;
         let marker = if state.sqlite_path.is_some() {
             with_required_core_store_write(&state, |store| {
                 store.update_marker(&object_destination_hash, update)
             })?
             .ok_or_else(|| marker_not_found(&object_destination_hash))?
         } else {
-            let mut marker = markers
+            let mut marker = commit_order::read(&state.markers)?
                 .get(&object_destination_hash)
                 .cloned()
                 .ok_or_else(|| marker_not_found(&object_destination_hash))?;
             update(&mut marker);
             marker
         };
-        markers.insert(object_destination_hash.clone(), marker.clone());
+        commit_order::write(&state.markers)?
+            .insert(object_destination_hash.clone(), marker.clone());
         marker
     };
     record_marker_activity_after_commit(&state, "marker.updated", &marker);

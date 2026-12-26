@@ -7,6 +7,7 @@ mod pending_lookup_tests;
 mod status_counts;
 pub use lease::RchConsumerLease;
 
+use super::sqlite_connection::WAL_AUTOCHECKPOINT_PAGES;
 use super::{RchCoreError, RchSqliteStore};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
@@ -118,7 +119,7 @@ impl RchSqliteStore {
         }
         self.connection.pragma_update(None, "synchronous", "FULL")?;
         self.connection
-            .pragma_update(None, "wal_autocheckpoint", 64)?;
+            .pragma_update(None, "wal_autocheckpoint", WAL_AUTOCHECKPOINT_PAGES)?;
         let page_size: i64 = self
             .connection
             .query_row("PRAGMA page_size", [], |r| r.get(0))?;
