@@ -285,6 +285,44 @@ fn scoped_overlap_keeps_staged_changes_and_rollback_is_atomic() {
     std::fs::remove_file(db).expect("cleanup");
 }
 #[test]
+fn collector_reads_every_block_but_not_the_announced_directory() {
+    let mut store = RchSqliteStore::in_memory().expect("store");
+    let state = |identity: String, is_banned, is_blackholed| IdentityStateRecord {
+        identity,
+        is_banned,
+        is_blackholed,
+        updated_ts_ms: 1,
+    };
+    // One block written by the bulk snapshot writer, the others by the row writers.
+    let mut core = RchCore::new();
+    core.set_identity_state("aa01", true, false).expect("ban");
+    store.save_snapshot(&core.snapshot()).expect("snapshot");
+    let mut states = (0..2000)
+        .map(|index| state(format!("peer{index}"), false, false))
+        .collect::<Vec<_>>();
+    states.push(state("aa02".into(), false, true));
+    states.push(state("aa04".into(), true, false));
+    store.upsert_identity_states(&states).expect("states");
+    store
+        .patch_identity_state("aa03", Some(true), None, 1)
+        .expect("ban");
+    store
+        .patch_identity_state("aa04", Some(false), None, 1)
+        .expect("unban");
+
+    let mut read = sqlite_command_reads::ReadSet::new(&store.connection);
+    read.collector(None).expect("collector");
+    let mut blocked = read
+        .snapshot
+        .identity_states
+        .iter()
+        .map(|record| record.identity.as_str())
+        .collect::<Vec<_>>();
+    blocked.sort_unstable();
+    assert_eq!(blocked, ["aa01", "aa02", "aa03"]);
+    assert_eq!(read.rows, 3);
+}
+#[test]
 fn recent_message_hydration_bounds_bytes_and_chat_keeps_evicted_history() {
     let db = std::env::temp_dir().join(format!("rch-message-history-{}.db", Uuid::new_v4()));
     let mut store = RchSqliteStore::open(&db).expect("store");
