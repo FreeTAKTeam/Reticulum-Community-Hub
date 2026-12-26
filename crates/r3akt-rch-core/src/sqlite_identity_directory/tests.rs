@@ -369,3 +369,101 @@ fn large_history_decodes_only_selected_payloads_and_retains_all_records() {
         assert!(!plan.contains("TEMP B-TREE"), "{plan}");
     }
 }
+
+#[test]
+fn pruning_forgets_only_stale_identities_nothing_refers_to() {
+    let mut store = RchSqliteStore::in_memory().unwrap();
+    let ids = [
+        "stale1",
+        "stale2",
+        "fresh",
+        "banned",
+        "remuser",
+        "client",
+        "viadest",
+        "subscriber",
+    ];
+    store
+        .upsert_identity_states(&ids.map(|id| state(id, id == "banned")))
+        .unwrap();
+    // A ban recorded under another spelling of the same identity still counts.
+    store
+        .upsert_identity_states(&[state(" ALIAS ", true), state("alias", false)])
+        .unwrap();
+    let heard = |id: &str| if id == "fresh" { 1_000 } else { 10 };
+    let kind = |id: &str| {
+        if id == "remuser" {
+            "rem"
+        } else {
+            "generic_lxmf"
+        }
+    };
+    let mut announces = ids
+        .map(|id| {
+            announce(
+                &format!("{id}-dest"),
+                id,
+                id,
+                "identity",
+                kind(id),
+                heard(id),
+            )
+        })
+        .to_vec();
+    announces.push(announce(
+        "alias-dest",
+        "alias",
+        "alias",
+        "identity",
+        "generic_lxmf",
+        10,
+    ));
+    store.upsert_identity_announces(&announces).unwrap();
+    for client in ["client", "viadest-dest"] {
+        store
+            .connection
+            .execute(
+                "INSERT INTO rch_clients(identity,payload,identity_normalized) VALUES(?1,X'00',?1)",
+                [client],
+            )
+            .unwrap();
+    }
+    store
+        .connection
+        .execute(
+            "INSERT INTO rch_subscribers(node_id,topic_id,payload) VALUES('SUBSCRIBER','t',X'00')",
+            [],
+        )
+        .unwrap();
+
+    assert_eq!(store.prune_stale_identities(500, 1).unwrap(), 1);
+    assert_eq!(store.prune_stale_identities(500, 10).unwrap(), 1);
+    assert_eq!(store.prune_stale_identities(500, 10).unwrap(), 0);
+    for (table, column) in [
+        ("rch_identity_directory", "identity"),
+        ("rch_identity_announces", "directory_owner"),
+        ("rch_identity_states", "directory_identity"),
+    ] {
+        let left: Vec<String> = store
+            .connection
+            .prepare(&format!("SELECT DISTINCT {column} FROM {table} ORDER BY 1"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            left,
+            [
+                "alias",
+                "banned",
+                "client",
+                "fresh",
+                "remuser",
+                "subscriber",
+                "viadest"
+            ],
+            "{table}"
+        );
+    }
+}

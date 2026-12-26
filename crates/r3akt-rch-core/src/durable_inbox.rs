@@ -226,7 +226,16 @@ impl RchSqliteStore {
         {
             return Err(recovery("invalid broker batch identifiers or size"));
         }
-        admit_effect_bytes(&self.connection, 12 * 1024 * 1024)?;
+        let payloads = batch
+            .events
+            .iter()
+            .map(encode)
+            .collect::<Result<Vec<_>, _>>()?;
+        // Reserve what this batch stores, not the largest batch the protocol allows.
+        admit_effect_bytes(
+            &self.connection,
+            payloads.iter().map(|payload| payload.len() + 256).sum(),
+        )?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -265,12 +274,11 @@ impl RchSqliteStore {
         )?;
         let mut last = batch.start;
         let mut incoming = 0i64;
-        for event in &batch.events {
+        for (event, payload) in batch.events.iter().zip(payloads) {
             if event.position <= last || event.position > batch.end {
                 return Err(recovery("events do not follow the issued scanned range"));
             }
             last = event.position;
-            let payload = encode(event)?;
             incoming = incoming.saturating_add(length(payload.len())?);
             if incoming > 12 * 1024 * 1024 {
                 return Err(recovery("broker batch exceeded the negotiated byte bound"));
@@ -430,18 +438,17 @@ pub(super) fn admit_effect_bytes(
             )));
         }
     };
-    let page_count: u64 = connection
-        .query_row("PRAGMA page_count", [], |r| r.get::<_, i64>(0))
+    // Free pages are reused before the file grows, so they are not in use.
+    let used: u64 = connection
+        .query_row(
+            "SELECT (page_count - freelist_count) * page_size FROM pragma_page_count, pragma_freelist_count, pragma_page_size",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
         .and_then(|n| {
             u64::try_from(n).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
         })?;
-    let page_size: u64 = connection
-        .query_row("PRAGMA page_size", [], |r| r.get::<_, i64>(0))
-        .and_then(|n| {
-            u64::try_from(n).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
-        })?;
-    if page_count
-        .saturating_mul(page_size)
+    if used
         .saturating_add((bytes as u64).saturating_mul(4))
         .saturating_add(65536)
         > 512 * 1024 * 1024 - HEADROOM / 2
