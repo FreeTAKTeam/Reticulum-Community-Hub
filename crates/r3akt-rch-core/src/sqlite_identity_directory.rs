@@ -58,21 +58,24 @@ pub(super) fn client_type(value: &str) -> String {
     }
 }
 
+// Overlays have no index: only look them up as a set, or for the few rows without an announce.
+// Correlating them with every row multiplies the directory by the connected clients.
 const FILTER: &str = "WITH overlays AS MATERIALIZED (
     SELECT json_extract(value,'$.identity') AS identity,
         json_extract(value,'$.display_name') AS display_name,
         json_extract(value,'$.voice_destination') AS voice_destination
     FROM json_each(?1)
 ), eligible AS (
-    SELECT d.*, CASE WHEN d.announce_key IS NULL THEN o.display_name ELSE d.display_name END AS effective_name
-    FROM rch_identity_directory d LEFT JOIN overlays o ON o.identity=d.identity
+    SELECT d.*, CASE WHEN d.announce_key IS NULL
+        THEN (SELECT o.display_name FROM overlays o WHERE o.identity=d.identity) ELSE d.display_name END AS effective_name
+    FROM rch_identity_directory d
     WHERE ($IDENTITY_MATCH)
       AND (?3 IS NULL OR d.client_type=?3)
-      AND NOT EXISTS(SELECT 1 FROM overlays voice
-        WHERE voice.voice_destination=d.identity AND voice.identity<>d.identity
+      AND d.identity NOT IN (SELECT voice.voice_destination FROM overlays voice
+        WHERE voice.voice_destination IS NOT NULL AND voice.identity<>voice.voice_destination
           AND NOT EXISTS(SELECT 1 FROM rch_identity_announces annotation WHERE annotation.directory_owner=voice.identity))
       AND (?4 IS NULL OR d.last_heard_ts_ms>=?4 OR d.moderated=1 OR d.client_type='rem'
-        OR EXISTS(SELECT 1 FROM overlays joined WHERE joined.identity=d.identity)
+        OR d.identity IN (SELECT identity FROM overlays)
         OR EXISTS(SELECT 1 FROM rch_clients c WHERE c.identity_normalized=d.identity)
         OR EXISTS(SELECT 1 FROM rch_team_members m WHERE m.rns_identity_normalized=d.identity)
         OR EXISTS(SELECT 1 FROM rch_team_member_client_links l JOIN rch_team_members m ON m.uid=l.team_member_uid WHERE l.directory_identity=d.identity)
@@ -105,11 +108,12 @@ fn page_sql(newest_first: bool, exact: bool) -> String {
         "d.identity ASC"
     };
     let filter = filter_sql(exact);
+    // CROSS JOIN keeps the page outermost; the planner otherwise scans every state.
     format!(
         "{filter} SELECT s.payload,a.payload,m.payload,d.last_heard_ts_ms,d.total
             FROM (SELECT identity,state_key,announce_key,mode_key,last_heard_ts_ms,COUNT(*) OVER () AS total
                 FROM filtered d ORDER BY {order} LIMIT ?6 OFFSET ?7) d
-            JOIN rch_identity_states s ON s.identity=d.state_key
+            CROSS JOIN rch_identity_states s ON s.identity=d.state_key
             LEFT JOIN rch_identity_announces a ON a.destination_hash=d.announce_key
             LEFT JOIN rch_identity_rem_modes m ON m.identity=d.mode_key
             ORDER BY {order}"
