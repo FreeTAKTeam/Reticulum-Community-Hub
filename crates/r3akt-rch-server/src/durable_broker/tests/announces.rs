@@ -5,13 +5,15 @@ fn zmq_announce_sweeps_skip_malformed_capabilities_and_replay_after_restart() {
     let dir = std::env::temp_dir().join(format!("rch-announce-sweep-{}", Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let daemon_path = dir.join("daemon.db");
+    let heard = crate::unix_now_ms() / 1000 - 1000;
+    let stale = heard - 40 * 24 * 60 * 60;
     {
         let store = MessagesStore::open(&daemon_path).unwrap();
         for i in 1..=75 {
             let record: rns_rpc::AnnounceRecord = serde_json::from_value(json!({
                 "id": format!("announce-{i:04}"), "peer": format!("{i:032x}"),
-                "timestamp": 1000+i, "name": format!("peer-{i}"),
-                "name_source":"announce", "first_seen":1000, "seen_count":1,
+                "timestamp": if i == 40 { stale } else { heard + i }, "name": format!("peer-{i}"),
+                "name_source":"announce", "first_seen":stale, "seen_count":1,
                 "capabilities": if [1, 32, 33, 64, 75].contains(&i) { json!([]) } else { json!(["group_chat"]) },
                 "app_data_hex": if [1, 32, 33, 64, 75].contains(&i) { Some("dd41dcc148") } else { None }
             }))
@@ -76,7 +78,8 @@ fn zmq_announce_sweeps_skip_malformed_capabilities_and_replay_after_restart() {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(count, 75);
+        // Peer 40 was last heard 40 days ago: not imported, and removed if already stored.
+        assert_eq!(count, 74);
         let payload: Vec<u8> = conn
             .query_row(
                 "SELECT payload FROM rch_identity_announces WHERE destination_hash=?1",
@@ -94,7 +97,7 @@ fn zmq_announce_sweeps_skip_malformed_capabilities_and_replay_after_restart() {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(oldest, 1_001_000);
+        assert_eq!(oldest, (heard + 1) * 1000);
     };
     check();
     plane(&state).unwrap().shutdown().unwrap();

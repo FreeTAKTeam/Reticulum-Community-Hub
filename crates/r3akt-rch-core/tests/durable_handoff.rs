@@ -420,3 +420,26 @@ fn inbox_recipient_read_set_keeps_primary_only_rem_member_announces_without_hist
     drop(store);
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+/// A nearly full database still takes small batches, and pages freed by a clean-up count as room.
+#[test]
+fn inbox_reserves_the_batch_size_and_reuses_free_pages() {
+    let path = db();
+    let mut store = RchSqliteStore::open(&path).unwrap();
+    let raw = rusqlite::Connection::open(&path).unwrap();
+    raw.execute_batch("CREATE TABLE filler(x); INSERT INTO filler VALUES(zeroblob(440*1048576));")
+        .unwrap();
+    store.store_inbox_batch(&batch()).unwrap();
+    raw.execute_batch("INSERT INTO filler VALUES(zeroblob(45*1048576));")
+        .unwrap();
+    let mut next = batch();
+    (next.start, next.end) = (2, 4);
+    next.events[0].position = 3;
+    assert!(matches!(
+        store.store_inbox_batch(&next),
+        Err(RchCoreError::StorageBackpressure(_))
+    ));
+    raw.execute_batch("DELETE FROM filler WHERE length(x)<50*1048576;")
+        .unwrap();
+    store.store_inbox_batch(&next).unwrap();
+}

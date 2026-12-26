@@ -1,5 +1,6 @@
 //! Transactional scalar identity directory. Historical payloads remain authoritative.
 mod maintenance;
+mod retention;
 #[cfg(test)]
 mod tests;
 
