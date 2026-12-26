@@ -179,7 +179,14 @@ impl ReadSet<'_> {
         select!(r, topics, "rch_topics", "topic_id", topic);
         select!(r, subscribers, "rch_subscribers", "topic_id", topic);
         // The collector returns a global snapshot without topic; all block policies are relevant.
-        all!(r, identity_states, "rch_identity_states");
+        // Only those: the table also has a row for every identity ever announced.
+        select!(
+            r,
+            identity_states,
+            "rch_identity_states",
+            "directory_moderated",
+            Some("1")
+        );
         Ok(())
     }
 
