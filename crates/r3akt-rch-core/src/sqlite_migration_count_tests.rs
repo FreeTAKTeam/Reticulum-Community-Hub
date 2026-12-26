@@ -12,7 +12,7 @@ fn sqlite_store_records_ordered_migrations_and_safe_compaction_state() {
         .compact_if_free_percent_exceeds(100.0, 100)
         .expect("no-op compaction");
 
-    assert_eq!(migration_count, 11);
+    assert_eq!(migration_count, 12);
 
     let index_exists: bool = store
         .connection

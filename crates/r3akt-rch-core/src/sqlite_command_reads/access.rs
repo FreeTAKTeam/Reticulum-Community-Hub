@@ -10,7 +10,7 @@ impl ReadSet<'_> {
         sql: &str,
         values: &[&str],
     ) -> Result<Vec<T>, RchCoreError> {
-        let mut statement = self.connection.prepare(sql)?;
+        let mut statement = self.connection.prepare_cached(sql)?;
         let mut rows = statement.query(params_from_iter(values.iter()))?;
         let mut records = Vec::new();
         while let Some(row) = rows.next()? {
@@ -81,10 +81,10 @@ impl ReadSet<'_> {
                 mission
             );
         }
-        for link in r.snapshot.mission_team_links.clone() {
+        each!(r, mission_team_links, link, {
             select!(r, teams, "rch_teams", "uid", Some(link.team_uid.as_str()));
-        }
-        for team in r.snapshot.teams.clone() {
+        });
+        each!(r, teams, team, {
             select!(
                 r,
                 team_members,
@@ -92,8 +92,8 @@ impl ReadSet<'_> {
                 "team_uid",
                 Some(team.uid.as_str())
             );
-        }
-        for member in r.snapshot.team_members.clone() {
+        });
+        each!(r, team_members, member, {
             select!(
                 r,
                 team_member_client_links,
@@ -126,8 +126,8 @@ impl ReadSet<'_> {
                     normalize_hash(Some(identity)).as_deref()
                 );
             }
-        }
-        for announce in r.snapshot.identity_announces.clone() {
+        });
+        each!(r, identity_announces, announce, {
             select!(
                 r,
                 identity_rem_modes,
@@ -162,8 +162,8 @@ impl ReadSet<'_> {
                     .as_deref()
                     .and_then(|v| normalize_hash(Some(v)))
             );
-        }
-        for link in r.snapshot.team_member_client_links.clone() {
+        });
+        each!(r, team_member_client_links, link, {
             select!(
                 r,
                 identity_states,
@@ -171,7 +171,7 @@ impl ReadSet<'_> {
                 "identity",
                 normalize_hash(Some(&link.client_identity)).as_deref()
             );
-        }
+        });
         Ok(())
     }
     pub fn collector(&mut self, topic: Option<&str>) -> Result<(), RchCoreError> {
@@ -259,7 +259,7 @@ impl ReadSet<'_> {
         if topic == "direct" {
             all!(r, clients, "rch_clients");
         }
-        for client in r.snapshot.clients.clone() {
+        each!(r, clients, client, {
             select!(
                 r,
                 identity_states,
@@ -267,8 +267,8 @@ impl ReadSet<'_> {
                 "identity",
                 Some(client.identity.as_str())
             );
-        }
-        for subscriber in r.snapshot.subscribers.clone() {
+        });
+        each!(r, subscribers, subscriber, {
             select!(
                 r,
                 clients,
@@ -283,7 +283,7 @@ impl ReadSet<'_> {
                 "identity",
                 Some(subscriber.node_id.as_str())
             );
-        }
+        });
         Ok(())
     }
 }

@@ -1,11 +1,11 @@
 use super::{
-    ApiError, AppState, HashMap, Instant, RchCore, RchSqliteStore, ZoneRecord,
+    ApiError, AppState, HashMap, Instant, RchCore, ZoneRecord, commit_order,
     ensure_kill_switch_persistence_unlocked, record_sqlite_latency,
 };
 
-/// Reserve projection owners before `SQLite`, commit the domain command, then publish its delta.
-/// HTTP marker/zone mutations use the same lock order, preventing a later cache write
-/// from being overwritten by an older command snapshot. Rejected commands roll back.
+/// Commit the domain command, then publish its delta. Other marker/zone writers take the same
+/// commit order, so a later cache write is never overwritten by an older command snapshot.
+/// Checklist commands change neither projection and skip it. Rejected commands roll back.
 #[cfg(test)]
 pub(super) fn mutate<T>(
     state: &AppState,
@@ -41,15 +41,12 @@ fn mutate_inner<T>(
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("RCH SQLite state unavailable".to_string()))?;
     let started = Instant::now();
-    let mut markers = state
-        .markers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut zones = state
-        .zones
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let order = (!checklist)
+        .then(|| commit_order::begin(state))
+        .transpose()?;
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let mut transaction = match command {
         Selection::Scoped(command) => store.begin_scoped_command(command, checklist),
@@ -70,6 +67,7 @@ fn mutate_inner<T>(
         let before_markers = delta.before.markers;
         let before_zones = delta.before.zones;
         if !checklist {
+            let mut markers = commit_order::write(&state.markers)?;
             let mut prior_markers = before_markers
                 .into_iter()
                 .map(|record| (record.object_destination_hash.clone(), record))
@@ -86,6 +84,8 @@ fn mutate_inner<T>(
             for key in prior_markers.keys() {
                 markers.remove(key);
             }
+            drop(markers);
+            let mut zones = commit_order::write(&state.zones)?;
             let mut prior_zones = before_zones
                 .into_iter()
                 .map(|record| (record.zone_id.clone(), record))
@@ -99,6 +99,7 @@ fn mutate_inner<T>(
                 zones.remove(key);
             }
         }
+        drop(order);
         if markers_changed {
             super::notify_markers_changed(state);
         }

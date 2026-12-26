@@ -49,9 +49,11 @@ mod browser_security;
 mod chat_history_pages;
 mod chat_scope;
 mod command_persistence;
+mod commit_order;
 mod library_routes;
 mod library_rpp;
 mod sqlite_read_helpers;
+mod store_pool;
 use chat_scope::message_scope;
 mod first_run_setup;
 mod host_metrics;
@@ -69,6 +71,7 @@ mod message_residency;
 pub use message_residency::spawn_message_cache_maintenance;
 mod marker_fanout;
 mod marker_share;
+mod offload;
 mod operation_right_persistence;
 mod rem_team_routing;
 mod runtime_exit;
@@ -237,6 +240,7 @@ pub struct AppState {
     broker_work_gate: Arc<RwLock<()>>,
     durable_broker_worker_stores: Arc<[Mutex<Option<RchSqliteStore>>; 4]>,
     broker_lane_errors: Arc<RwLock<[Option<String>; 4]>>,
+    broker_lane_wakeups: Arc<[tokio::sync::Notify; 4]>,
     rch_service_identity_config: Option<Arc<RchServiceIdentityConfig>>,
     identity_announce_update_error: Arc<RwLock<Option<String>>>,
     rch_source_assertion: Option<Arc<String>>,
@@ -251,6 +255,8 @@ pub struct AppState {
     kill_switch: Arc<RwLock<KillSwitchRuntimeState>>,
     managed_reticulumd_db_path: Option<Arc<PathBuf>>,
     sqlite_path: Option<Arc<PathBuf>>,
+    store_pool: Arc<store_pool::StorePool>,
+    commit_order: Arc<Mutex<()>>,
     config_path: Option<Arc<PathBuf>>,
     reticulum_config_path: Option<Arc<PathBuf>>,
     ui_dist_path: Option<Arc<PathBuf>>,
@@ -535,6 +541,9 @@ impl Default for AppState {
             kill_switch: Arc::default(),
             managed_reticulumd_db_path: None,
             sqlite_path: None,
+            store_pool: Arc::default(),
+            commit_order: Arc::default(),
+            broker_lane_wakeups: Arc::default(),
             config_path: None,
             reticulum_config_path: None,
             ui_dist_path: None,
@@ -1098,7 +1107,9 @@ impl AppState {
             *records = retained;
         }
         if let Some(path) = &self.sqlite_path {
-            match RchSqliteStore::open_admin(path.as_ref())
+            match self
+                .store_pool
+                .write(path.as_ref())
                 .and_then(|mut store| store.prune_telemetry_records(Some(source)))
             {
                 Ok(()) => {}
@@ -1135,20 +1146,21 @@ impl AppState {
         {
             return Ok(record);
         }
-        let mut records = self
-            .telemetry_records
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let order = commit_order::begin(self)?;
         if let Some(peer_key) = telemetry_identity_key(&record.peer_destination)
-            && let Some(existing) = records.iter().find(|existing| {
-                telemetry_identity_key(&existing.peer_destination)
-                    .is_some_and(|existing_key| existing_key == peer_key)
-            })
+            && let Some(existing) =
+                commit_order::read(&self.telemetry_records)?
+                    .iter()
+                    .find(|existing| {
+                        telemetry_identity_key(&existing.peer_destination)
+                            .is_some_and(|existing_key| existing_key == peer_key)
+                    })
             && existing.timestamp_s > record.timestamp_s
         {
             return Ok(existing.clone());
         }
         let record = persist_telemetry_record_row(self, &record)?;
+        let mut records = commit_order::write(&self.telemetry_records)?;
         if let Some(peer_key) = telemetry_identity_key(&record.peer_destination) {
             records.retain(|existing| {
                 telemetry_identity_key(&existing.peer_destination)
@@ -1157,6 +1169,7 @@ impl AppState {
         }
         records.push(record.clone());
         drop(records);
+        drop(order);
         broadcast_telemetry_event(self, &record);
         Ok(record)
     }
@@ -2037,24 +2050,16 @@ pub fn create_app_with_state_and_ui_dist_path(state: AppState, ui_dist_path: Pat
 }
 
 fn create_app_router(state: AppState) -> Router {
-    let protected_routes = Router::new()
+    let database = offload::Permits::new(16, 8);
+    // These may wait for the Reticulum daemon or the media server; on their own permits, a
+    // stalled one cannot hold up the database routes.
+    let daemon_routes = Router::new()
         .merge(video::operator_routes())
         .merge(video::playback_routes())
         .merge(video::server_routes())
         .route("/Status", get(status_snapshot))
-        .route("/Status/Cpu", get(host_metrics::cpu_status))
         .route("/diagnostics/runtime", get(runtime_diagnostics))
         .route("/Diagnostics/Runtime", get(runtime_diagnostics))
-        .route("/api/v1/auth/validate", get(validate_auth))
-        .route("/Events", get(list_events))
-        .route("/Telemetry", get(list_telemetry))
-        .route("/Sensors", get(sensor_api::list).post(sensor_api::update))
-        .route("/Message", get(method_not_allowed).post(send_message))
-        .route("/Command/DumpRouting", get(dump_routing))
-        .route(
-            "/Command/FlushTelemetry",
-            get(method_not_allowed).post(flush_telemetry),
-        )
         .route(
             "/Command/ReloadConfig",
             get(method_not_allowed).post(hub_name::reload_config),
@@ -2096,6 +2101,22 @@ fn create_app_router(state: AppState) -> Router {
             "/Reticulum/Config/Rollback",
             get(method_not_allowed).post(rollback_reticulum_config_text),
         )
+        .route_layer(middleware::from_fn_with_state(
+            offload::Permits::new(8, 4),
+            offload::handler,
+        ));
+    let protected_routes = Router::new()
+        .route("/Status/Cpu", get(host_metrics::cpu_status))
+        .route("/api/v1/auth/validate", get(validate_auth))
+        .route("/Events", get(list_events))
+        .route("/Telemetry", get(list_telemetry))
+        .route("/Sensors", get(sensor_api::list).post(sensor_api::update))
+        .route("/Message", get(method_not_allowed).post(send_message))
+        .route("/Command/DumpRouting", get(dump_routing))
+        .route(
+            "/Command/FlushTelemetry",
+            get(method_not_allowed).post(flush_telemetry),
+        )
         .route("/File", get(list_files))
         .route("/Library", get(library_routes::list_library))
         .route(
@@ -2115,13 +2136,6 @@ fn create_app_router(state: AppState) -> Router {
         .route(
             "/Chat/Message",
             get(method_not_allowed).post(send_chat_message),
-        )
-        .route(
-            "/Chat/Attachment",
-            get(method_not_allowed)
-                .post(upload_chat_attachment)
-                .route_layer(middleware::from_fn(attachment_io::bound_upload_prefetch))
-                .layer(DefaultBodyLimit::max(attachment_io::MAX_REQUEST_BYTES)),
         )
         .route("/api/rem/peers", get(rem_peer_registry))
         .route(
@@ -2457,13 +2471,25 @@ fn create_app_router(state: AppState) -> Router {
             "/RCH",
             get(method_not_allowed).post(join_client).put(leave_client),
         )
+        .route_layer(middleware::from_fn_with_state(
+            database.clone(),
+            offload::handler,
+        ))
+        .merge(daemon_routes)
+        // Streams its body to disk and offloads its own database work.
+        .route(
+            "/Chat/Attachment",
+            get(method_not_allowed)
+                .post(upload_chat_attachment)
+                .route_layer(middleware::from_fn(attachment_io::bound_upload_prefetch))
+                .layer(DefaultBodyLimit::max(attachment_io::MAX_REQUEST_BYTES)),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             require_http_auth,
         ));
 
     let public_routes = Router::new()
-        .merge(video::media_routes())
         .route("/openapi.json", get(openapi_json))
         .route("/openapi.yaml", get(openapi_yaml))
         .route("/Help", get(help_text))
@@ -2473,7 +2499,12 @@ fn create_app_router(state: AppState) -> Router {
         .route(
             "/api/r3akt/setup/complete",
             get(method_not_allowed).post(first_run_setup_complete),
-        );
+        )
+        .route_layer(middleware::from_fn_with_state(
+            database.clone(),
+            offload::handler,
+        ))
+        .merge(video::media_routes());
 
     let internal_routes = Router::new()
         .route("/internal/topics", get(internal_list_topics))
@@ -2494,6 +2525,7 @@ fn create_app_router(state: AppState) -> Router {
             "/internal/identity-announce",
             get(method_not_allowed).post(internal_identity_announce),
         )
+        .route_layer(middleware::from_fn_with_state(database, offload::handler))
         .route("/internal/events/stream", get(internal_event_stream))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -2788,7 +2820,9 @@ fn load_identity_announce_records(
         .sqlite_path
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("RCH SQLite state unavailable".to_string()))?;
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .load_identity_announces_by_destination_hashes(destinations)
@@ -2805,7 +2839,9 @@ fn persist_identity_announce_records(
     let Some(path) = &state.sqlite_path else {
         return Ok(());
     };
-    let mut store = RchSqliteStore::open_admin(path.as_ref())
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .upsert_identity_announces(records)
@@ -2831,10 +2867,8 @@ fn record_announce_identity_states_in(
     store: Option<&mut RchSqliteStore>,
     announces: &[r3akt_rch_core::IdentityAnnounceRecord],
 ) -> Result<(), ApiError> {
-    let mut identity_states = state
-        .identity_states
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let _order = commit_order::begin(state)?;
+    let identity_states = commit_order::read(&state.identity_states)?;
     let mut candidates = HashMap::new();
     for announce in announces {
         let identity = announce
@@ -2857,6 +2891,7 @@ fn record_announce_identity_states_in(
                 });
         candidates.insert(identity, CoreIdentityStateRecord::from(candidate));
     }
+    drop(identity_states);
     let candidates = candidates.into_values().collect::<Vec<_>>();
     let committed = if let Some(store) = store {
         store
@@ -2867,6 +2902,7 @@ fn record_announce_identity_states_in(
     } else {
         candidates
     };
+    let mut identity_states = commit_order::write(&state.identity_states)?;
     for record in committed {
         let record = IdentityStatusRecord::from(record);
         if state.sqlite_path.is_none() || record.is_moderated() {
@@ -3037,11 +3073,8 @@ where
     let key = normalize_identity_key(source)
         .ok_or_else(|| ApiError::BadRequest("identity is required".to_string()))?;
     let now_ms = unix_now_ms();
-    let mut clients = state
-        .clients
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut client = clients
+    let _order = commit_order::begin(state)?;
+    let mut client = commit_order::read(&state.clients)?
         .get(&key)
         .cloned()
         .unwrap_or_else(|| ClientRecord::new(source.to_string(), now_ms));
@@ -3049,22 +3082,18 @@ where
     client.last_seen = iso8601_from_unix_ms(now_ms);
     update(&mut client);
     persist_client_row(state, &client)?;
-    clients.insert(key, client.clone());
-    drop(clients);
+    commit_order::write(&state.clients)?.insert(key, client.clone());
     Ok(client)
 }
 
 fn remove_roster_client(state: &AppState, source: &str) -> Result<bool, ApiError> {
     let key = normalize_identity_key(source)
         .ok_or_else(|| ApiError::BadRequest("identity is required".to_string()))?;
-    let mut clients = state
-        .clients
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let removed = clients.contains_key(&key);
+    let _order = commit_order::begin(state)?;
+    let removed = commit_order::read(&state.clients)?.contains_key(&key);
     if removed {
         delete_client_row(state, &key)?;
-        clients.remove(&key);
+        commit_order::write(&state.clients)?.remove(&key);
     }
     Ok(removed)
 }
@@ -3163,17 +3192,21 @@ async fn require_http_auth(
             .await;
     }
     let client_addr = request_client_addr(&request);
-    match state.validate_http_headers(request.headers(), client_addr) {
-        Ok(true) => {
-            let query_string = request.uri().query().map(ToString::to_string);
-            return normalize_framework_rejection(next.run(request).await, query_string.as_deref())
-                .await;
+    let headers = request.headers().clone();
+    let auth_state = state.clone();
+    // A stored password means a database read and a slow hash.
+    let rejection = offload::blocking(move || {
+        if auth_state.validate_http_headers(&headers, client_addr)? {
+            return Ok(None);
         }
-        Ok(false) => {}
-        Err(error) => return error.into_response(),
-    }
-    match state.http_auth_failure_detail(client_addr) {
-        Ok(detail) => ApiError::UnauthorizedWithDetail(detail).into_response(),
+        auth_state.http_auth_failure_detail(client_addr).map(Some)
+    });
+    match rejection.await.flatten() {
+        Ok(None) => {
+            let query_string = request.uri().query().map(ToString::to_string);
+            normalize_framework_rejection(next.run(request).await, query_string.as_deref()).await
+        }
+        Ok(Some(detail)) => ApiError::UnauthorizedWithDetail(detail).into_response(),
         Err(error) => error.into_response(),
     }
 }
@@ -8048,7 +8081,9 @@ fn announce_cache_diagnostics(state: &AppState) -> Result<Value, ApiError> {
     let now_ms = unix_now_ms();
     let fresh_cutoff_ms = now_ms - r3akt_rch_core::RECENT_ANNOUNCE_WINDOW_MS;
     let summary = if let Some(path) = &state.sqlite_path {
-        RchSqliteStore::open_read_only(path.as_ref())
+        state
+            .store_pool
+            .read(path.as_ref())
             .and_then(|store| store.identity_announce_summary(fresh_cutoff_ms))
             .map_err(|error| ApiError::Internal(error.to_string()))?
     } else {
@@ -8524,7 +8559,9 @@ fn persistence_diagnostics(state: &AppState) -> Result<Value, ApiError> {
             "schema_version": null,
         }));
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let storage = store
         .storage_stats()
@@ -9617,7 +9654,9 @@ async fn internal_identity_announce(
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("RCH SQLite state unavailable".to_string()))?;
     let started = Instant::now();
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let mut snapshot = RchCore::new().snapshot();
     snapshot.identity_announces = store
@@ -10238,7 +10277,9 @@ fn outbound_destination_has_announce_since_for_any(
     let Some(path) = &state.sqlite_path else {
         return Ok(false);
     };
-    RchSqliteStore::open_read_only(path.as_ref())
+    state
+        .store_pool
+        .read(path.as_ref())
         .and_then(|store| store.has_identity_announce_since_for_any(destinations, cutoff_ts_ms))
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
@@ -10576,7 +10617,9 @@ fn load_identity_announces_for_identities_for_state(
     let Some(path) = &state.sqlite_path else {
         return Ok(Vec::new());
     };
-    RchSqliteStore::open_read_only(path.as_ref())
+    state
+        .store_pool
+        .read(path.as_ref())
         .and_then(|store| store.load_identity_announces_for_identities(identities))
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
@@ -10587,7 +10630,9 @@ fn load_identity_rem_modes_for_state(
     let Some(path) = &state.sqlite_path else {
         return Ok(Vec::new());
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .load_identity_rem_modes()
@@ -10645,15 +10690,10 @@ fn with_core_store_write(
     operation: impl FnOnce(&mut RchSqliteStore) -> Result<(), r3akt_rch_core::RchCoreError>,
 ) -> Result<(), ApiError> {
     ensure_kill_switch_persistence_unlocked(state)?;
-    let Some(path) = &state.sqlite_path else {
+    if state.sqlite_path.is_none() {
         return Ok(());
-    };
-    let started = Instant::now();
-    let mut store = RchSqliteStore::open(path.as_ref())
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let result = operation(&mut store).map_err(|error| ApiError::Internal(error.to_string()));
-    record_sqlite_latency(state, started.elapsed());
-    result
+    }
+    with_required_core_store_write_unchecked(state, operation)
 }
 
 fn with_required_core_store_write<T>(
@@ -10673,7 +10713,9 @@ fn with_required_core_store_write_unchecked<T>(
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("RCH SQLite state unavailable".to_string()))?;
     let started = Instant::now();
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let result = operation(&mut store).map_err(|error| ApiError::Internal(error.to_string()));
     record_sqlite_latency(state, started.elapsed());
@@ -11381,56 +11423,16 @@ fn kill_switch_status_payload(state: &AppState) -> Result<Value, ApiError> {
 }
 
 fn clear_in_memory_state_after_database_wipe(state: &AppState) -> Result<(), ApiError> {
-    state
-        .topics
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .subscribers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .clients
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .identity_states
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .markers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .zones
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .messages
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .system_events
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .telemetry_records
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
-    state
-        .mission_change_fanout_cache
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?
-        .clear();
+    commit_order::write(&state.topics)?.clear();
+    commit_order::write(&state.subscribers)?.clear();
+    commit_order::write(&state.clients)?.clear();
+    commit_order::write(&state.identity_states)?.clear();
+    commit_order::write(&state.markers)?.clear();
+    commit_order::write(&state.zones)?.clear();
+    commit_order::write(&state.messages)?.clear();
+    commit_order::write(&state.system_events)?.clear();
+    commit_order::write(&state.telemetry_records)?.clear();
+    commit_order::write(&state.mission_change_fanout_cache)?.clear();
     notify_markers_changed(state);
     Ok(())
 }
@@ -11450,6 +11452,7 @@ fn run_kill_switch_purge_worker(state: AppState) {
         }
     };
     let result = durable_broker::close_worker_stores(&state)
+        .inspect(|()| state.store_pool.close())
         .and_then(|()| stop_runtime_services(&state))
         .and_then(|()| {
             with_required_core_store_write_unchecked(
@@ -11457,6 +11460,8 @@ fn run_kill_switch_purge_worker(state: AppState) {
                 r3akt_rch_core::RchSqliteStore::wipe_database,
             )
         })
+        // Connections opened meanwhile may still cache erased pages.
+        .inspect(|_| state.store_pool.close())
         .and_then(|report| {
             clear_in_memory_state_after_database_wipe(&state)?;
             let artifact_report = delete_kill_switch_artifacts(&state)?;
@@ -11591,32 +11596,38 @@ fn insert_file_attachment_row(
     })
 }
 
+fn new_system_event(event_type: &str, message: &str, metadata: Value) -> SystemEventRecord {
+    SystemEventRecord {
+        event_id: Uuid::new_v4().simple().to_string(),
+        event_type: event_type.to_string(),
+        message: message.to_string(),
+        timestamp_ms: unix_now_ms(),
+        metadata,
+    }
+}
+
 fn record_system_event(
     state: &AppState,
     event_type: &str,
     message: &str,
     metadata: Value,
 ) -> Result<SystemEventRecord, ApiError> {
-    let event = SystemEventRecord {
-        event_id: Uuid::new_v4().simple().to_string(),
-        event_type: event_type.to_string(),
-        message: message.to_string(),
-        timestamp_ms: unix_now_ms(),
-        metadata,
-    };
-    let mut events = state
-        .system_events
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let event = new_system_event(event_type, message, metadata);
+    let order = commit_order::begin(state)?;
     persist_system_event_row(state, &event)?;
-    events.push(event.clone());
-    if events.len() > 200 {
-        let overflow = events.len() - 200;
-        events.drain(0..overflow);
-    }
-    drop(events);
+    publish_system_events(state, std::slice::from_ref(&event))?;
+    drop(order);
     broadcast_system_event(state, &event);
     Ok(event)
+}
+
+/// Adds committed events, oldest first, to the bounded in-memory feed.
+fn publish_system_events(state: &AppState, events: &[SystemEventRecord]) -> Result<(), ApiError> {
+    let mut feed = commit_order::write(&state.system_events)?;
+    feed.extend_from_slice(events);
+    let overflow = feed.len().saturating_sub(200);
+    feed.drain(..overflow);
+    Ok(())
 }
 
 fn record_system_event_best_effort(
@@ -11661,11 +11672,23 @@ fn mission_change_payload(change: &MissionChangeRecord) -> Value {
     })
 }
 
-fn mission_change_payload_map(core: &RchCore) -> HashMap<String, Value> {
-    core.mission_changes()
-        .into_iter()
-        .map(|change| (change.uid.clone(), mission_change_payload(&change)))
-        .collect()
+/// Payloads of the changes that differ, before and after. Listeners ignore equal ones.
+fn mission_change_payloads(
+    before: &[MissionChangeRecord],
+    after: &[MissionChangeRecord],
+) -> (HashMap<String, Value>, HashMap<String, Value>) {
+    let differing = |records: &[MissionChangeRecord], others: &[MissionChangeRecord]| {
+        let others = others
+            .iter()
+            .map(|change| (change.uid.as_str(), change))
+            .collect::<HashMap<_, _>>();
+        records
+            .iter()
+            .filter(|change| others.get(change.uid.as_str()) != Some(change))
+            .map(|change| (change.uid.clone(), mission_change_payload(change)))
+            .collect()
+    };
+    (differing(before, after), differing(after, before))
 }
 
 fn mission_change_uid_set(core: &RchCore) -> HashSet<String> {
@@ -11738,7 +11761,9 @@ fn mission_team_member_destinations(
         .sqlite_path
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("RCH SQLite state unavailable".to_string()))?;
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let (mission_team_links, team_members, team_member_client_links) = store
         .load_mission_team_recipient_rows()
@@ -13615,7 +13640,9 @@ async fn list_chat_messages(
     if let Some(path) = &state.sqlite_path {
         let path = path.clone();
         let rows = tokio::task::spawn_blocking(move || {
-            let store = RchSqliteStore::open_read_only(path.as_ref())
+            let store = state
+                .store_pool
+                .read(path.as_ref())
                 .map_err(|e| ApiError::Internal(e.to_string()))?;
             store
                 .chat_history(
@@ -13880,7 +13907,9 @@ fn mark_recovered_delivery_failure_event(state: &AppState, payload: &mut Value) 
     let current = if let Some(message) = cached {
         Some(message)
     } else if let Some(path) = &state.sqlite_path {
-        match RchSqliteStore::open_read_only(path.as_ref())
+        match state
+            .store_pool
+            .read(path.as_ref())
             .and_then(|store| store.message_by_id(&message_id))
         {
             Ok(message) => message.map(OutboundMessageRecord::from),
@@ -14086,7 +14115,9 @@ fn rem_annotations_for_state(
     let Some(path) = &state.sqlite_path else {
         return Ok(HashMap::new());
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let identity_announces = store
         .load_identity_announces()
@@ -14110,7 +14141,9 @@ fn rem_annotations_for_destinations(
     let Some(path) = &state.sqlite_path else {
         return Ok(HashMap::new());
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let identity_announces = store
         .load_identity_announces_by_destination_hashes(destinations)
@@ -14254,7 +14287,9 @@ fn rem_peer_registry_payload_for_state(
     let Some(path) = &state.sqlite_path else {
         return Ok(empty_rem_peer_registry());
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let cutoff_ms = unix_now_ms().saturating_sub(REM_PEER_ACTIVE_WINDOW_MS);
     let cutoff_ms = runtime_freshness_cutoff_ms.map_or(cutoff_ms, |runtime| cutoff_ms.max(runtime));
@@ -14851,10 +14886,7 @@ async fn patch_marker(
     let name = validate_python_name_field(payload.name, "name")?;
     let updated_at = unix_now_ms();
     let marker = {
-        let mut markers = state
-            .markers
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let _order = commit_order::begin(&state)?;
         let marker = if state.sqlite_path.is_some() {
             with_required_core_store_write(&state, |store| {
                 store.update_marker(&object_destination_hash, |marker| {
@@ -14863,14 +14895,15 @@ async fn patch_marker(
             })?
             .ok_or_else(|| marker_not_found(&object_destination_hash))?
         } else {
-            let mut marker = markers
+            let mut marker = commit_order::read(&state.markers)?
                 .get(&object_destination_hash)
                 .cloned()
                 .ok_or_else(|| marker_not_found(&object_destination_hash))?;
             marker.rename(name, updated_at);
             marker
         };
-        markers.insert(object_destination_hash.clone(), marker.clone());
+        commit_order::write(&state.markers)?
+            .insert(object_destination_hash.clone(), marker.clone());
         marker
     };
     record_marker_activity_after_commit(&state, "marker.updated", &marker);
@@ -14885,16 +14918,13 @@ async fn delete_marker(
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
     let marker = {
-        let mut markers = state
-            .markers
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let marker = markers
+        let _order = commit_order::begin(&state)?;
+        let marker = commit_order::read(&state.markers)?
             .get(&object_destination_hash)
             .cloned()
             .ok_or_else(|| marker_not_found(&object_destination_hash))?;
         delete_marker_row(&state, &object_destination_hash)?;
-        markers.remove(&object_destination_hash);
+        commit_order::write(&state.markers)?.remove(&object_destination_hash);
         marker
     };
     record_marker_activity_after_commit(&state, "marker.deleted", &marker);
@@ -15075,12 +15105,9 @@ async fn create_zone(
         updated_ts_ms: now_ms,
     };
     {
-        let mut zones = state
-            .zones
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let _order = commit_order::begin(&state)?;
         persist_zone_row(&state, &zone)?;
-        zones.insert(zone_id.clone(), zone.clone());
+        commit_order::write(&state.zones)?.insert(zone_id.clone(), zone.clone());
     }
     let mut response = json!({
         "zone_id": zone_id,
@@ -15105,10 +15132,7 @@ async fn patch_zone(
         .transpose()?;
     let updated_at = unix_now_ms();
     let updated_points = {
-        let mut zones = state
-            .zones
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let _order = commit_order::begin(&state)?;
         let update = |zone: &mut CoreZoneRecord| {
             if let Some(name) = name {
                 zone.name = name;
@@ -15123,7 +15147,7 @@ async fn patch_zone(
                 .map(ZoneRecord::from)
                 .ok_or_else(|| zone_not_found(&zone_id))?
         } else {
-            let zone = zones
+            let zone = commit_order::read(&state.zones)?
                 .get(&zone_id)
                 .cloned()
                 .ok_or_else(|| zone_not_found(&zone_id))?;
@@ -15132,7 +15156,7 @@ async fn patch_zone(
             ZoneRecord::from(zone)
         };
         let points = zone.points.clone();
-        zones.insert(zone_id.clone(), zone);
+        commit_order::write(&state.zones)?.insert(zone_id.clone(), zone);
         points
     };
     let mut response = json!({
@@ -15224,15 +15248,12 @@ async fn delete_zone(
     Path(zone_id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let mut zones = state
-        .zones
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    if !zones.contains_key(&zone_id) {
+    let _order = commit_order::begin(&state)?;
+    if !commit_order::read(&state.zones)?.contains_key(&zone_id) {
         return Err(zone_not_found(&zone_id));
     }
     delete_zone_row(&state, &zone_id)?;
-    zones.remove(&zone_id);
+    commit_order::write(&state.zones)?.remove(&zone_id);
     Ok(Json(json!({
         "status": "ok",
         "deleted_at": iso8601_from_unix_ms(unix_now_ms())
@@ -15661,12 +15682,12 @@ fn checklist_command(state: &AppState, command_type: &str, args: Value) -> Resul
         topics: Vec::new(),
     };
     if is_read_only {
-        let store = RchSqliteStore::open_read_only(path.as_ref())
+        let store = state
+            .store_pool
+            .read(path.as_ref())
             .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let snapshot = store
-            .load_checklist_command_snapshot()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let mut core = RchCore::from_snapshot(snapshot.clone())
+        let mut core = store
+            .load_command_core(&command)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         let outcome = core.handle_command(&command);
         record_sqlite_latency(state, started.elapsed());
@@ -16585,12 +16606,14 @@ fn r3akt_mission_not_found(mission_uid: &str) -> ApiError {
     ApiError::NotFound(format!("\"Mission '{mission_uid}' not found\""))
 }
 
-fn open_r3akt_read_store(state: &AppState) -> Result<RchSqliteStore, ApiError> {
+fn open_r3akt_read_store(state: &AppState) -> Result<store_pool::PooledStore, ApiError> {
     let path = state
         .sqlite_path
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("R3AKT reads unavailable".to_string()))?;
-    RchSqliteStore::open_read_only(path.as_ref())
+    state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))
 }
 
@@ -16603,7 +16626,9 @@ fn with_permission_read_core<T>(
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("R3AKT HTTP writes unavailable".to_string()))?;
     let started = Instant::now();
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let snapshot = store
         .load_permission_read_snapshot()
@@ -16632,15 +16657,12 @@ fn r3akt_command(state: &AppState, command_type: &str, args: Value) -> Result<Va
         topics: Vec::new(),
     };
     if is_read_only {
-        let store = RchSqliteStore::open_read_only(path.as_ref())
+        let store = state
+            .store_pool
+            .read(path.as_ref())
             .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let snapshot = if r3akt_http_read_without_announces(command_type) {
-            store.load_r3akt_http_read_snapshot()
-        } else {
-            store.load_r3akt_read_snapshot()
-        }
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-        let mut core = RchCore::from_snapshot(snapshot)
+        let mut core = store
+            .load_command_core(&command)
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         let outcome = core.handle_command(&command);
         record_sqlite_latency(state, started.elapsed());
@@ -16648,13 +16670,13 @@ fn r3akt_command(state: &AppState, command_type: &str, args: Value) -> Result<Va
     }
     let (outcome, mission_changes_before, mission_changes_after) =
         command_persistence::mutate_command(state, &command, false, |core| {
-            let mission_changes_before = mission_change_payload_map(core);
+            let changes_before = core.mission_changes();
             let outcome = core.handle_command(&command);
             let accepted = outcome.result.status == CommandResultStatus::Accepted;
-            let mission_changes_after = if accepted {
-                mission_change_payload_map(core)
+            let (mission_changes_before, mission_changes_after) = if accepted {
+                mission_change_payloads(&changes_before, &core.mission_changes())
             } else {
-                HashMap::new()
+                (HashMap::new(), HashMap::new())
             };
             Ok((
                 (outcome, mission_changes_before, mission_changes_after),
@@ -16676,24 +16698,6 @@ fn r3akt_command_is_read_only(command_type: &str) -> bool {
             command_type,
             "mission.registry.eam.latest" | "mission.registry.eam.team.summary"
         )
-}
-
-fn r3akt_http_read_without_announces(command_type: &str) -> bool {
-    matches!(
-        command_type,
-        "mission.registry.asset.get"
-            | "mission.registry.eam.get"
-            | "mission.registry.eam.latest"
-            | "mission.registry.eam.team.summary"
-            | "mission.registry.mission.get"
-            | "mission.registry.rights.mission_access.list"
-            | "mission.registry.rights.subjects.list"
-            | "mission.registry.skill.list"
-            | "mission.registry.task_skill_requirement.list"
-            | "mission.registry.team.get"
-            | "mission.registry.team_member.get"
-            | "mission.registry.team_member_skill.list"
-    )
 }
 
 fn r3akt_command_outcome_value(
@@ -17227,10 +17231,7 @@ async fn dump_routing(State(state): State<AppState>) -> Result<Json<Value>, ApiE
 
 async fn flush_telemetry(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     let deleted = {
-        let mut records = state
-            .telemetry_records
-            .write()
-            .map_err(|error| ApiError::Internal(error.to_string()))?;
+        let mut records = commit_order::write(&state.telemetry_records)?;
         let deleted = records.len();
         records.clear();
         deleted
@@ -18146,8 +18147,10 @@ fn status_payload(state: &AppState) -> Result<Value, ApiError> {
     }))
 }
 
-fn status_payload_for_ws(state: &AppState) -> Value {
-    status_payload(state).unwrap_or_else(|error| {
+async fn status_payload_for_ws(state: &AppState) -> Value {
+    let worker_state = state.clone();
+    let status = offload::blocking(move || status_payload(&worker_state)).await;
+    status.flatten().unwrap_or_else(|error| {
         json!({
             "uptime_seconds": 0,
             "clients": 0,
@@ -18379,7 +18382,9 @@ fn load_attachment_records(
     let Some(path) = &state.sqlite_path else {
         return Ok(Vec::new());
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .load_file_attachments_by_category(category)
@@ -18390,7 +18395,9 @@ fn attachment_record_count(state: &AppState, category: &str) -> Result<usize, Ap
     let Some(path) = &state.sqlite_path else {
         return Ok(0);
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .count_file_attachments_by_category(category)
@@ -18405,7 +18412,9 @@ fn get_attachment_record(
     let Some(path) = &state.sqlite_path else {
         return Err(attachment_not_found(file_id));
     };
-    let store = RchSqliteStore::open_read_only(path.as_ref())
+    let store = state
+        .store_pool
+        .read(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     store
         .load_file_attachment(file_id, category)
@@ -18524,7 +18533,9 @@ fn legacy_identity_payload(
     let client_records = client_records_for_state(&state)?;
     // With SQLite the store is authoritative; memory caches only moderated rows.
     let mut records = if let Some(path) = &state.sqlite_path {
-        RchSqliteStore::open_read_only(path.as_ref())
+        state
+            .store_pool
+            .read(path.as_ref())
             .and_then(|store| store.load_identity_states())
             .map_err(|error| ApiError::Internal(error.to_string()))?
             .into_iter()
@@ -18662,11 +18673,8 @@ async fn upsert_identity_status(
 ) -> Result<Json<Value>, ApiError> {
     let key = normalize_identity_key(&identity)
         .ok_or_else(|| ApiError::BadRequest("identity is required".to_string()))?;
-    let mut identity_states = state
-        .identity_states
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut record = identity_states
+    let order = commit_order::begin(&state)?;
+    let mut record = commit_order::read(&state.identity_states)?
         .get(&key)
         .cloned()
         .unwrap_or_else(|| IdentityStatusRecord {
@@ -18687,12 +18695,14 @@ async fn upsert_identity_status(
             store.patch_identity_state(&key, is_banned, is_blackholed, record.updated_ts_ms)
         })?);
     }
+    let mut identity_states = commit_order::write(&state.identity_states)?;
     if state.sqlite_path.is_none() || record.is_moderated() {
         identity_states.insert(key, record.clone());
     } else {
         identity_states.remove(&key);
     }
     drop(identity_states);
+    drop(order);
     let annotations = match rem_annotations_for_client_identities(&state, &[record.identity_key()])
     {
         Ok(annotations) => annotations,
@@ -18816,12 +18826,9 @@ async fn create_topic(
     Json(payload): Json<TopicPayload>,
 ) -> Result<Json<TopicRecord>, ApiError> {
     let topic = build_topic(payload)?;
-    let mut topics = state
-        .topics
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let _order = commit_order::begin(&state)?;
     persist_topic_row(&state, &topic)?;
-    topics.insert(topic.topic_id.clone(), topic.clone());
+    commit_order::write(&state.topics)?.insert(topic.topic_id.clone(), topic.clone());
     Ok(Json(topic))
 }
 
@@ -18831,24 +18838,16 @@ async fn delete_topic(
 ) -> Result<Json<TopicRecord>, ApiError> {
     let topic_id = normalize_topic_id(Some(&query.topic_id))
         .ok_or_else(|| ApiError::BadRequest("TopicID is required".to_string()))?;
-    let mut topics = state
-        .topics
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let topic = topics
+    let _order = commit_order::begin(&state)?;
+    let topic = commit_order::read(&state.topics)?
         .get(topic_id.as_str())
         .cloned()
         .ok_or_else(|| ApiError::NotFound(format!("Topic not found: {topic_id}")))?;
-    let mut subscribers = state
-        .subscribers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
     delete_topic_row(&state, &topic.topic_id)?;
-    topics.remove(topic_id.as_str());
-    subscribers.retain(|_, subscriber| {
+    commit_order::write(&state.topics)?.remove(topic_id.as_str());
+    commit_order::write(&state.subscribers)?.retain(|_, subscriber| {
         normalize_topic_id(Some(&subscriber.topic_id)).as_deref() != Some(topic.topic_id.as_str())
     });
-    drop(subscribers);
     Ok(Json(topic))
 }
 
@@ -18873,11 +18872,9 @@ async fn subscribe_topic(
                 "Destination is required when authentication identity is unavailable".to_string(),
             )
         })?;
-    let topics = state
-        .topics
-        .read()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    if !topics.contains_key(payload.topic_id.as_str()) {
+    // The topic cannot be deleted between this check and the subscription.
+    let order = commit_order::begin(&state)?;
+    if !commit_order::read(&state.topics)?.contains_key(payload.topic_id.as_str()) {
         return Err(ApiError::NotFound(format!(
             "Topic not found: {}",
             payload.topic_id
@@ -18885,6 +18882,7 @@ async fn subscribe_topic(
     }
     let subscriber = subscribers::create(
         &state,
+        &order,
         SubscriberPayload {
             subscriber_id: None,
             destination: Some(destination),
@@ -18894,7 +18892,6 @@ async fn subscribe_topic(
         },
         false,
     )?;
-    drop(topics);
     Ok(Json(subscriber))
 }
 
@@ -19002,7 +18999,8 @@ async fn create_subscriber_record(
     payload: SubscriberPayload,
     prefer_payload_id: bool,
 ) -> Result<Json<SubscriberRecord>, ApiError> {
-    subscribers::create(&state, payload, prefer_payload_id).map(Json)
+    let order = commit_order::begin(&state)?;
+    subscribers::create(&state, &order, payload, prefer_payload_id).map(Json)
 }
 
 async fn patch_subscriber(
@@ -19014,11 +19012,9 @@ async fn patch_subscriber(
         .clone()
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| ApiError::BadRequest("SubscriberID is required".to_string()))?;
-    let mut subscribers = state
-        .subscribers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let mut subscriber = subscribers::get(&subscribers, &subscriber_id)?;
+    let order = commit_order::begin(&state)?;
+    let mut subscriber =
+        subscribers::get(&*commit_order::read(&state.subscribers)?, &subscriber_id)?;
     if let Some(destination) = payload.destination {
         subscriber.destination = destination;
     }
@@ -19031,20 +19027,20 @@ async fn patch_subscriber(
     if let Some(metadata) = payload.metadata {
         subscriber.metadata = metadata;
     }
-    subscribers::save(&state, &mut subscribers, subscriber).map(Json)
+    subscribers::save(&state, &order, subscriber).map(Json)
 }
 
 async fn delete_subscriber(
     State(state): State<AppState>,
     Query(query): Query<SubscriberDeleteQuery>,
 ) -> Result<Json<SubscriberRecord>, ApiError> {
-    let mut subscribers = state
-        .subscribers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
-    let subscriber = subscribers::get(&subscribers, &query.subscriber_id)?;
+    let _order = commit_order::begin(&state)?;
+    let subscriber = subscribers::get(
+        &*commit_order::read(&state.subscribers)?,
+        &query.subscriber_id,
+    )?;
     delete_subscriber_row(&state, &subscriber)?;
-    subscribers.remove(&subscriber.subscriber_id);
+    commit_order::write(&state.subscribers)?.remove(&subscriber.subscriber_id);
     Ok(Json(subscriber))
 }
 
@@ -19336,7 +19332,7 @@ async fn handle_system_socket(
     if include_status
         && send_ws_json(
             &mut socket,
-            ws_message("system.status", status_payload_for_ws(&state)),
+            ws_message("system.status", status_payload_for_ws(&state).await),
         )
         .await
         .is_err()
@@ -19362,7 +19358,7 @@ async fn handle_system_socket(
                     && fanout_mode.sends_periodic_status()
                     && send_ws_json(
                         &mut socket,
-                        ws_message("system.status", status_payload_for_ws(&state)),
+                        ws_message("system.status", status_payload_for_ws(&state).await),
                     ).await.is_err()
                 {
                     break;
@@ -19409,7 +19405,7 @@ async fn handle_system_socket(
                         if include_status {
                             send_ws_json_best_effort(
                                 &mut socket,
-                                ws_message("system.status", status_payload_for_ws(&state)),
+                                ws_message("system.status", status_payload_for_ws(&state).await),
                             )
                             .await;
                         }
@@ -19437,16 +19433,18 @@ async fn handle_system_socket(
                     Err(broadcast::error::RecvError::Closed) => break,
                 };
                 if include_events {
-                    send_ws_json_best_effort(
-                        &mut socket,
-                        ws_message("system.event", system_event_payload_for_state(&state, event)),
-                    )
-                    .await;
+                    let event_state = state.clone();
+                    match offload::blocking(move || system_event_payload_for_state(&event_state, event)).await {
+                        Ok(event) => {
+                            send_ws_json_best_effort(&mut socket, ws_message("system.event", event)).await;
+                        }
+                        Err(error) => eprintln!("system event not sent to a WebSocket: {error}"),
+                    }
                     if include_status
                         && fanout_mode.sends_status_after_event()
                         && send_ws_json(
                             &mut socket,
-                            ws_message("system.status", status_payload_for_ws(&state)),
+                            ws_message("system.status", status_payload_for_ws(&state).await),
                         ).await.is_err()
                     {
                         break;
@@ -19468,12 +19466,18 @@ async fn send_system_event_replay(
         .map(|events| events.clone())
         .unwrap_or_default();
     events.sort_by(|left, right| right.timestamp_ms.cmp(&left.timestamp_ms));
-    for event in events.into_iter().take(events_limit) {
-        send_ws_json(
-            socket,
-            ws_message("system.event", system_event_payload_for_state(state, event)),
-        )
-        .await?;
+    events.truncate(events_limit);
+    let event_state = state.clone();
+    let events = offload::blocking(move || {
+        events
+            .into_iter()
+            .map(|event| system_event_payload_for_state(&event_state, event))
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(axum::Error::new)?;
+    for event in events {
+        send_ws_json(socket, ws_message("system.event", event)).await?;
     }
     Ok(())
 }
@@ -19718,15 +19722,24 @@ async fn authenticate_socket(
     let api_key = data
         .and_then(|value| value.get("api_key"))
         .and_then(Value::as_str);
-    match state.validate_ws_credentials(api_key, token, client_addr) {
-        Ok(true) => {}
-        Ok(false) => {
-            let detail = state
+    let (api_key, token) = (api_key.map(str::to_string), token.map(str::to_string));
+    let auth_state = state.clone();
+    let rejection = offload::blocking(move || {
+        if auth_state.validate_ws_credentials(api_key.as_deref(), token.as_deref(), client_addr)? {
+            return Ok(None);
+        }
+        Ok(Some(
+            auth_state
                 .ws_auth_failure_detail(client_addr)
                 .unwrap_or_else(|error| {
                     eprintln!("WebSocket authentication storage failure: {error}");
                     "Authentication service unavailable".to_string()
-                });
+                }),
+        ))
+    });
+    match rejection.await.flatten() {
+        Ok(None) => {}
+        Ok(Some(detail)) => {
             if let Err(error) = send_ws_json(socket, ws_error("unauthorized", &detail)).await {
                 eprintln!("failed to send WebSocket authentication rejection: {error}");
             }
@@ -19902,6 +19915,7 @@ mod tests {
     mod resource_efficiency;
     mod sdk_receipt_recovery;
     mod sdk_routing;
+    mod sqlite_concurrency;
     mod telemetry_stream;
 
     use crate::BASE64_STANDARD;
@@ -35417,7 +35431,7 @@ mod tests {
         let payload: serde_json::Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(payload["persistence"]["configured"], true);
         assert_eq!(payload["persistence"]["backend"], "sqlite");
-        assert_eq!(payload["persistence"]["schema_version"], "11");
+        assert_eq!(payload["persistence"]["schema_version"], "12");
         assert!(
             payload["persistence"]["path"]
                 .as_str()

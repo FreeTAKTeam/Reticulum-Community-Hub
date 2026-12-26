@@ -31,6 +31,7 @@ mod sqlite_chat_pages;
 mod sqlite_command_projections;
 mod sqlite_command_reads;
 mod sqlite_commands;
+mod sqlite_connection;
 mod sqlite_message_history;
 mod sqlite_message_indexes;
 pub use sqlite_chat_pages::{
@@ -44,6 +45,8 @@ pub(crate) use sqlite_values::{sqlite_read_u64, sqlite_read_usize, sqlite_u64};
 mod sqlite_marker_idempotency;
 mod sqlite_operation_rights;
 mod sqlite_payload_deltas;
+mod sqlite_projection_columns;
+use sqlite_connection::configure_sqlite_connection;
 use sqlite_payload_deltas::save_payload_delta;
 mod sqlite_read_snapshots;
 mod sqlite_record_updates;
@@ -446,7 +449,7 @@ const RCH_SQLITE_MIGRATION_3_SQL: &str =
     include_str!("../migrations/0003_topic_subscription_corrections.sql");
 const RCH_SQLITE_MIGRATION_4_SQL: &str =
     include_str!("../migrations/0004_identity_announce_projections.sql");
-const RCH_SQLITE_SCHEMA_VERSION: &str = "11";
+const RCH_SQLITE_SCHEMA_VERSION: &str = "12";
 const RCH_SQLITE_READ_BUSY_TIMEOUT_MS: u64 = 250;
 const RCH_SQLITE_WRITE_BUSY_TIMEOUT_MS: u64 = 1_000;
 const RCH_SQLITE_ADMIN_BUSY_TIMEOUT_MS: u64 = 30_000;
@@ -1478,8 +1481,8 @@ impl RchSqliteStore {
     }
 
     pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self, RchCoreError> {
-        let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        configure_sqlite_connection(&connection, RchSqliteConnectionProfile::ReadOnly)?;
+        let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        configure_sqlite_connection(&mut connection, RchSqliteConnectionProfile::ReadOnly)?;
         Ok(Self::wrap(connection))
     }
 
@@ -1495,10 +1498,10 @@ impl RchSqliteStore {
     }
 
     fn from_connection_with_profile(
-        connection: Connection,
+        mut connection: Connection,
         profile: RchSqliteConnectionProfile,
     ) -> Result<Self, RchCoreError> {
-        configure_sqlite_connection(&connection, profile)?;
+        configure_sqlite_connection(&mut connection, profile)?;
         let store = Self::wrap(connection);
         if profile != RchSqliteConnectionProfile::ReadOnly {
             store.migrate()?;
@@ -1815,17 +1818,7 @@ impl RchSqliteStore {
             "DELETE FROM rch_system_events WHERE event_id = ?1",
             params![record.event_id],
         )?;
-        transaction.execute(
-            "INSERT INTO rch_system_events (event_id, payload) VALUES (?1, ?2)",
-            params![record.event_id, encode_msgpack(record)?],
-        )?;
-        transaction.execute(
-            "DELETE FROM rch_system_events
-             WHERE id NOT IN (
-                 SELECT id FROM rch_system_events ORDER BY id DESC LIMIT 200
-             )",
-            [],
-        )?;
+        sqlite_commands::insert_system_event(&transaction, record)?;
         transaction.commit()?;
         Ok(())
     }
@@ -2839,7 +2832,8 @@ impl RchSqliteStore {
             self.migrate_broker_pending_indexes()?;
             self.migrate_broker_active_count_index()?;
             self.migrate_broker_inbox_status_counts()?;
-            return self.migrate_message_indexes();
+            self.migrate_message_indexes()?;
+            return self.migrate_projection_columns();
         }
         if has_existing_schema {
             self.integrity_check()?;
@@ -3011,7 +3005,8 @@ impl RchSqliteStore {
         self.migrate_broker_pending_indexes()?;
         self.migrate_broker_active_count_index()?;
         self.migrate_broker_inbox_status_counts()?;
-        self.migrate_message_indexes()
+        self.migrate_message_indexes()?;
+        self.migrate_projection_columns()
     }
 
     fn backup_before_migration(&self, version: u32) -> Result<(), RchCoreError> {
@@ -3066,75 +3061,6 @@ impl RchSqliteStore {
              ) WHERE rn = 1 ORDER BY lower(peer_destination), timestamp_s",
         )
     }
-}
-
-fn configure_sqlite_connection(
-    connection: &Connection,
-    profile: RchSqliteConnectionProfile,
-) -> Result<(), RchCoreError> {
-    let busy_timeout_ms = match profile {
-        RchSqliteConnectionProfile::ReadOnly => RCH_SQLITE_READ_BUSY_TIMEOUT_MS,
-        RchSqliteConnectionProfile::Write => RCH_SQLITE_WRITE_BUSY_TIMEOUT_MS,
-        RchSqliteConnectionProfile::Admin => RCH_SQLITE_ADMIN_BUSY_TIMEOUT_MS,
-    };
-    connection.busy_timeout(Duration::from_millis(busy_timeout_ms))?;
-    connection.execute_batch(
-        "PRAGMA foreign_keys = ON;
-         PRAGMA temp_store = MEMORY;
-         PRAGMA cache_size = -32768;
-         PRAGMA mmap_size = 268435456;",
-    )?;
-    match profile {
-        RchSqliteConnectionProfile::ReadOnly => {
-            connection.execute_batch("PRAGMA query_only = ON;")?;
-        }
-        RchSqliteConnectionProfile::Write | RchSqliteConnectionProfile::Admin => {
-            connection.execute_batch("PRAGMA journal_mode = WAL;")?;
-            let has_profile:bool=connection.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='rch_broker_profile')",[],|row|row.get(0))?;
-            let durable = has_profile
-                && connection.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM rch_broker_profile)",
-                    [],
-                    |row| row.get::<_, bool>(0),
-                )?;
-            if durable {
-                let writer: i64 = connection.query_row(
-                    "SELECT min_writer FROM rch_broker_profile WHERE singleton=1",
-                    [],
-                    |r| r.get(0),
-                )?;
-                let native: String =
-                    connection.query_row("SELECT sqlite_version()", [], |r| r.get(0))?;
-                let version = native
-                    .split('.')
-                    .map(str::parse::<u32>)
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|e| RchCoreError::Decode(e.to_string()))?;
-                if writer != 1 || version.as_slice() < [3, 51, 3].as_slice() {
-                    return Err(RchCoreError::RecoveryRequired(
-                        "unsupported durable writer/native SQLite version".into(),
-                    ));
-                }
-                connection.pragma_update(None, "wal_autocheckpoint", 64)?;
-                let page_size: i64 = connection.query_row("PRAGMA page_size", [], |r| r.get(0))?;
-                let page_limit = (512 * 1024 * 1024) / page_size;
-                connection.pragma_update(None, "max_page_count", page_limit)?;
-                let actual: i64 =
-                    connection.query_row("PRAGMA max_page_count", [], |r| r.get(0))?;
-                if actual > page_limit {
-                    return Err(RchCoreError::RecoveryRequired(
-                        "existing database exceeds durable page budget".into(),
-                    ));
-                }
-            }
-            connection.pragma_update(
-                None,
-                "synchronous",
-                if durable { "FULL" } else { "NORMAL" },
-            )?;
-        }
-    }
-    Ok(())
 }
 
 fn sqlite_pragma_u64(connection: &Connection, name: &str) -> Result<u64, RchCoreError> {
@@ -12997,7 +12923,7 @@ mod tests {
                 .expect("setting lookup"),
             None
         );
-        assert_eq!(store.schema_version().expect("schema version"), "11");
+        assert_eq!(store.schema_version().expect("schema version"), "12");
     }
 
     #[test]
@@ -16386,7 +16312,7 @@ mod tests {
 
         let mut store = RchSqliteStore::in_memory().expect("sqlite");
         core.save_to_sqlite(&mut store).expect("save");
-        assert_eq!(store.schema_version().expect("schema version"), "11");
+        assert_eq!(store.schema_version().expect("schema version"), "12");
         assert_sqlite_snapshot_counts(&store);
 
         let mut restored = RchCore::load_from_sqlite(&store)
@@ -16458,7 +16384,7 @@ mod tests {
         }
 
         let store = RchSqliteStore::open(&db_path).expect("migrated store");
-        assert_eq!(store.schema_version().expect("schema version"), "11");
+        assert_eq!(store.schema_version().expect("schema version"), "12");
         drop(store);
 
         let connection = Connection::open(&db_path).expect("sqlite");
@@ -16691,6 +16617,7 @@ mod tests {
     include!("log_entry_delete_tests.rs");
     include!("marker_lifetime_tests.rs");
     include!("sqlite_migration_count_tests.rs");
+    include!("sqlite_optimization_tests.rs");
 }
 
 mod atomic_reconcile;

@@ -7,7 +7,6 @@ use super::{
     unix_now_ms,
 };
 use axum::Json;
-use r3akt_rch_core::RchSqliteStore;
 use r3akt_rch_core::{IdentityDirectoryClientOverlay, IdentityDirectoryQuery};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -132,7 +131,9 @@ pub(super) fn list(state: &AppState, query: &IdentityListQuery) -> Result<Json<V
             })
         })
         .collect::<Vec<_>>();
-    let page = RchSqliteStore::open_read_only(path.as_ref())
+    let page = state
+        .store_pool
+        .read(path.as_ref())
         .and_then(|store| store.load_identity_directory_page(&resolved, &overlays))
         .map_err(|error| ApiError::Internal(format!("identity directory: {error}")))?;
     let announces = page
@@ -249,6 +250,7 @@ mod tests {
         ClientRecord, CoreIdentityStateRecord, Query, State, Uuid, app_info_payload,
         list_identities,
     };
+    use r3akt_rch_core::RchSqliteStore;
 
     #[tokio::test]
     async fn sqlite_pages_apply_policy_and_lookup_before_materializing_payloads() {

@@ -8,9 +8,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use r3akt_profile_rch::MissionCommandEnvelope;
-use r3akt_rch_core::{
-    RchCommandTransaction, RchCoreError, RchSqliteStore, VideoPhone, VideoStreamRow,
-};
+use r3akt_rch_core::{RchCommandTransaction, RchCoreError, VideoPhone, VideoStreamRow};
 use r3akt_video::mediamtx::PlayError;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::{Receiver, Sender, channel};
@@ -325,7 +323,7 @@ pub(super) fn follow_phones(state: &AppState) -> Result<(), String> {
         .sqlite_path
         .as_deref()
         .ok_or("video needs the RCH database")?;
-    let store = RchSqliteStore::open_read_only(path).map_err(text)?;
+    let store = state.store_pool.read(path).map_err(text)?;
     let now = unix_now().map_err(|error| error.to_string())?;
     for stream in store.video_streams().map_err(text)? {
         let Some(phone) = &stream.phone else {

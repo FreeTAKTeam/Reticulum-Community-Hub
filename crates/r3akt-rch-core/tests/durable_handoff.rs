@@ -239,6 +239,43 @@ fn fanout_receipts_are_monotonic_and_keep_daemon_reason() {
 }
 
 #[test]
+fn fanout_receipts_do_not_parse_sibling_requests() {
+    let path = db();
+    let mut store = RchSqliteStore::open(&path).unwrap();
+    let recipients = 256;
+    let unit = store.begin_outbound_application().unwrap();
+    for index in 0..recipients {
+        let mut item = intent();
+        item.operation_id = format!("recipient-{index:03}");
+        item.request = json!({"destination":format!("peer-{index:03}"),"content":"Test1234"});
+        unit.stage_outbound_intent(&item).unwrap();
+    }
+    unit.commit().unwrap();
+    for index in 0..recipients {
+        store
+            .record_broker_admission(&format!("recipient-{index:03}"), &format!("daemon-{index}"))
+            .unwrap();
+    }
+    // Any receipt that still parsed a request body would now fail.
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE rch_broker_dispatch SET payload='not json'", [])
+        .unwrap();
+    let mut last = None;
+    for index in 0..recipients {
+        let unit = store.begin_outbound_application().unwrap();
+        last = unit
+            .stage_broker_receipt(&format!("daemon-{index}"), "delivered")
+            .unwrap();
+        unit.commit().unwrap();
+    }
+    let message = last.unwrap();
+    assert_eq!(message.delivery_state, "delivered");
+    let text = message.delivery_metadata.to_string();
+    assert!(text.contains("peer-000") && text.contains("peer-255"));
+}
+
+#[test]
 fn inbox_registry_mode_survives_restart() {
     let path = db();
     let mut store = RchSqliteStore::open(&path).unwrap();

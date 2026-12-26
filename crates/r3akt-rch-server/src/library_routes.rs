@@ -2,7 +2,7 @@
 //! projection, filters and pagination as `mission.library.list`; HTTP callers
 //! are operators, so every item is visible. `/File` and `/Image` keep their
 //! legacy output unchanged.
-use super::{ApiError, AppState, RchSqliteStore};
+use super::{ApiError, AppState};
 use axum::Json;
 use axum::extract::{Query, State};
 use r3akt_library_core::LibraryQuery;
@@ -22,7 +22,9 @@ pub(crate) async fn list_library(
         .collect();
     let query = LibraryQuery::from_args(&Value::Object(args)).map_err(ApiError::BadRequest)?;
     let items = match &state.sqlite_path {
-        Some(path) => RchSqliteStore::open_read_only(path.as_ref())
+        Some(path) => state
+            .store_pool
+            .read(path.as_ref())
             .and_then(|store| store.library_items())
             .map_err(|error| ApiError::Internal(error.to_string()))?,
         None => Vec::new(),

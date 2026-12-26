@@ -31,11 +31,11 @@ pub fn spawn_rch_identity_announce_worker(
             let Some(data_plane) = state.lxmf_zmq_data_plane.clone() else {
                 return;
             };
-            match tokio::task::spawn_blocking(move || data_plane.announce_identity()).await {
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => {
+            let announce_state = state.clone();
+            let announce = super::offload::blocking(move || {
+                if let Err(error) = data_plane.announce_identity() {
                     record_system_event_best_effort(
-                        &state,
+                        &announce_state,
                         "identity_announce_error",
                         "Periodic RCH identity announce failed",
                         json!({
@@ -45,18 +45,9 @@ pub fn spawn_rch_identity_announce_worker(
                         }),
                     );
                 }
-                Err(error) => {
-                    record_system_event_best_effort(
-                        &state,
-                        "identity_announce_error",
-                        "Periodic RCH identity announce task failed",
-                        json!({
-                            "operation": "sdk_identity_announce_now_v2",
-                            "exception_type": "JoinError",
-                            "exception_message": error.to_string(),
-                        }),
-                    );
-                }
+            });
+            if let Err(error) = announce.await {
+                eprintln!("periodic RCH identity announce failed: {error}");
             }
         }
     })
@@ -92,17 +83,24 @@ pub fn spawn_local_telemetry_sampler_with_interval(
             if runtime_shutdown_requested(&state) {
                 continue;
             }
-            if let Err(error) = record_local_time_telemetry(&state, &peer_destination) {
-                record_system_event_best_effort(
-                    &state,
-                    "telemetry_error",
-                    "Local telemetry sampler failed to record a snapshot",
-                    json!({
-                        "operation": "local_sampler",
-                        "exception_type": "ApiError",
-                        "exception_message": error.to_string(),
-                    }),
-                );
+            let sample_state = state.clone();
+            let peer_destination = peer_destination.clone();
+            let sample = super::offload::blocking(move || {
+                if let Err(error) = record_local_time_telemetry(&sample_state, &peer_destination) {
+                    record_system_event_best_effort(
+                        &sample_state,
+                        "telemetry_error",
+                        "Local telemetry sampler failed to record a snapshot",
+                        json!({
+                            "operation": "local_sampler",
+                            "exception_type": "ApiError",
+                            "exception_message": error.to_string(),
+                        }),
+                    );
+                }
+            });
+            if let Err(error) = sample.await {
+                eprintln!("local telemetry sampler failed: {error}");
             }
         }
     })

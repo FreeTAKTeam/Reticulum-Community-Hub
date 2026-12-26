@@ -11,7 +11,7 @@ impl ReadSet<'_> {
         expansions: &HashSet<String>,
     ) -> Result<(), RchCoreError> {
         let r = self;
-        for entry in r.snapshot.log_entries.clone() {
+        each!(r, log_entries, entry, {
             select!(
                 r,
                 missions,
@@ -19,8 +19,8 @@ impl ReadSet<'_> {
                 "uid",
                 Some(entry.mission_uid.as_str())
             );
-        }
-        for change in r.snapshot.mission_changes.clone() {
+        });
+        each!(r, mission_changes, change, {
             select!(
                 r,
                 missions,
@@ -28,8 +28,8 @@ impl ReadSet<'_> {
                 "uid",
                 Some(change.mission_uid.as_str())
             );
-        }
-        for mission in r.snapshot.missions.clone() {
+        });
+        each!(r, missions, mission, {
             select!(
                 r,
                 missions,
@@ -135,7 +135,7 @@ impl ReadSet<'_> {
                     );
                 }
             }
-        }
+        });
         Ok(())
     }
 }

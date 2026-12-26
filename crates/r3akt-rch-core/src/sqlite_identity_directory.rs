@@ -8,7 +8,7 @@ use super::{
     IdentityAnnounceRecord, IdentityRemModeRecord, IdentityStateRecord, RchCoreError,
     RchSqliteStore, decode_msgpack, normalize_hash,
 };
-pub(super) use maintenance::{columns, rebuild_compatibility};
+pub(super) use maintenance::{columns, create_triggers, rebuild_compatibility};
 use rusqlite::{params, types::Value as SqlValue};
 use serde::Serialize;
 
@@ -80,7 +80,7 @@ const FILTER: &str = "WITH overlays AS MATERIALIZED (
 ), filtered AS (
     SELECT * FROM eligible WHERE ?5 IS NULL OR instr(identity,?5)>0
         OR instr(COALESCE(effective_name,''),?5)>0
-        OR EXISTS(SELECT 1 FROM rch_identity_announces a WHERE a.directory_owner=eligible.identity AND instr(a.normalized_destination_hash,?5)>0)
+        OR instr(COALESCE(destinations,''),?5)>0
 ) ";
 
 const IDENTITY_MATCH: &str = "d.identity=COALESCE((
@@ -106,8 +106,9 @@ fn page_sql(newest_first: bool, exact: bool) -> String {
     };
     let filter = filter_sql(exact);
     format!(
-        "{filter} SELECT s.payload,a.payload,m.payload,d.last_heard_ts_ms
-            FROM (SELECT * FROM filtered d ORDER BY {order} LIMIT ?6 OFFSET ?7) d
+        "{filter} SELECT s.payload,a.payload,m.payload,d.last_heard_ts_ms,d.total
+            FROM (SELECT identity,state_key,announce_key,mode_key,last_heard_ts_ms,COUNT(*) OVER () AS total
+                FROM filtered d ORDER BY {order} LIMIT ?6 OFFSET ?7) d
             JOIN rch_identity_states s ON s.identity=d.state_key
             LEFT JOIN rch_identity_announces a ON a.destination_hash=d.announce_key
             LEFT JOIN rch_identity_rem_modes m ON m.identity=d.mode_key
@@ -123,7 +124,7 @@ impl RchSqliteStore {
         query: &IdentityDirectoryQuery,
         overlays: &[IdentityDirectoryClientOverlay],
     ) -> Result<IdentityDirectoryPage, RchCoreError> {
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = self.read_transaction()?;
         let mut normalized = std::collections::BTreeMap::new();
         for overlay in overlays {
             if let Some(identity) = normalize_hash(Some(&overlay.identity)) {
@@ -153,17 +154,10 @@ impl RchSqliteStore {
             .map(client_type)
             .filter(|v| v != "all");
         let bindings = params![overlays, identity, kind, query.recent_cutoff_ms, search];
-        let total = transaction.query_row(
-            &format!(
-                "{} SELECT COUNT(*) FROM filtered",
-                filter_sql(query.identity.is_some())
-            ),
-            bindings,
-            |r| super::sqlite_read_usize(r, 0),
-        )?;
+        let mut total = 0;
         let sql = page_sql(query.newest_first, query.identity.is_some());
         let entries = {
-            let mut statement = transaction.prepare(&sql)?;
+            let mut statement = transaction.prepare_cached(&sql)?;
             let mut rows = statement.query(params![
                 overlays,
                 identity,
@@ -178,6 +172,7 @@ impl RchSqliteStore {
                 let state: Vec<u8> = row.get(0)?;
                 let announce: Option<Vec<u8>> = row.get(1)?;
                 let mode: Option<Vec<u8>> = row.get(2)?;
+                total = super::sqlite_read_usize(row, 4)?;
                 entries.push(IdentityDirectoryEntry {
                     state: decode_msgpack(&state)?,
                     announce: announce.map(|v| decode_msgpack(&v)).transpose()?,
@@ -187,6 +182,17 @@ impl RchSqliteStore {
             }
             entries
         };
+        // A page past the end has no row to carry the total.
+        if entries.is_empty() && (query.offset > 0 || query.limit == 0) {
+            total = transaction.query_row(
+                &format!(
+                    "{} SELECT COUNT(*) FROM filtered",
+                    filter_sql(query.identity.is_some())
+                ),
+                bindings,
+                |r| super::sqlite_read_usize(r, 0),
+            )?;
+        }
         transaction.commit()?;
         Ok(IdentityDirectoryPage { total, entries })
     }

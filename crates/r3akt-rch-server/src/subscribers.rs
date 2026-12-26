@@ -1,5 +1,6 @@
 use super::{
     ApiError, AppState, CoreSubscriberRecord, HashMap, SubscriberPayload, SubscriberRecord, Uuid,
+    commit_order::{self, CommitOrder},
     json, persist_subscriber_row, replace_subscriber_row, sha256_lower_hex, unix_now_ms,
 };
 
@@ -30,6 +31,7 @@ pub(super) fn get(
 
 pub(super) fn create(
     state: &AppState,
+    order: &CommitOrder<'_>,
     payload: SubscriberPayload,
     prefer_destination_id: bool,
 ) -> Result<SubscriberRecord, ApiError> {
@@ -38,10 +40,7 @@ pub(super) fn create(
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| ApiError::BadRequest("Subscriber destination is required".into()))?;
     let topic_id = payload.topic_id.unwrap_or_default();
-    let mut records = state
-        .subscribers
-        .write()
-        .map_err(|error| ApiError::Internal(error.to_string()))?;
+    let records = commit_order::read(&state.subscribers)?;
     let subscriber_id = payload
         .subscriber_id
         .filter(|value| !value.trim().is_empty())
@@ -65,19 +64,24 @@ pub(super) fn create(
         reject_tests: payload.reject_tests,
         metadata: payload.metadata.unwrap_or_else(|| json!({})),
     };
-    save(state, &mut records, record)
+    drop(records);
+    save(state, order, record)
 }
 
 pub(super) fn save(
     state: &AppState,
-    records: &mut HashMap<String, SubscriberRecord>,
+    _order: &CommitOrder<'_>,
     record: SubscriberRecord,
 ) -> Result<SubscriberRecord, ApiError> {
-    if let Some(previous) = records.get(&record.subscriber_id) {
-        replace_subscriber_row(state, previous, &record)?;
+    let previous = commit_order::read(&state.subscribers)?
+        .get(&record.subscriber_id)
+        .cloned();
+    if let Some(previous) = previous {
+        replace_subscriber_row(state, &previous, &record)?;
     } else {
         persist_subscriber_row(state, &record)?;
     }
+    let mut records = commit_order::write(&state.subscribers)?;
     // SQLite owns one row per destination/topic pair, including explicit ID replacements.
     records.retain(|_, previous| {
         previous.destination != record.destination || previous.topic_id != record.topic_id

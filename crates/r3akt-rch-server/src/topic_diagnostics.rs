@@ -1,6 +1,6 @@
 use super::{
-    ApiError, AppState, BTreeMap, ConfigFileKind, HashMap, HashSet, Json, RchSqliteStore, State,
-    Value, backup_config_file, hub_name, json, normalize_identity_key, normalize_topic_id,
+    ApiError, AppState, BTreeMap, ConfigFileKind, HashMap, HashSet, Json, State, Value,
+    backup_config_file, hub_name, json, normalize_identity_key, normalize_topic_id,
 };
 
 pub(super) fn topic_subscription_diagnostics(state: &AppState) -> Result<Value, ApiError> {
@@ -53,7 +53,7 @@ pub(super) fn topic_subscription_diagnostics(state: &AppState) -> Result<Value, 
         let store = state
             .sqlite_path
             .as_ref()
-            .map(|path| RchSqliteStore::open_read_only(path.as_ref()))
+            .map(|path| state.store_pool.read(path.as_ref()))
             .transpose()
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         let missing = store

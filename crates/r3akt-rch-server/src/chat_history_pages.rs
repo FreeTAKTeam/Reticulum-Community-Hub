@@ -43,7 +43,9 @@ pub(super) async fn list_chat_history(
         ApiError::ServiceUnavailable("Paged chat history requires durable SQLite state".into())
     })?;
     let page = tokio::task::spawn_blocking(move || {
-        let store = RchSqliteStore::open_read_only(path.as_ref())
+        let store = state
+            .store_pool
+            .read(path.as_ref())
             .map_err(|error| ApiError::Internal(error.to_string()))?;
         store
             .chat_history_page(

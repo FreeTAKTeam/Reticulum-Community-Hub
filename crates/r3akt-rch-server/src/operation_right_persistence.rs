@@ -1,6 +1,6 @@
 use super::{
-    ApiError, AppState, Instant, Ordering, RchSqliteStore, Value,
-    ensure_kill_switch_persistence_unlocked, json, r3akt_core_error, record_sqlite_latency,
+    ApiError, AppState, Instant, Ordering, Value, ensure_kill_switch_persistence_unlocked, json,
+    r3akt_core_error, record_sqlite_latency,
 };
 use r3akt_rch_core::{OperationRightMutation, RchCoreError, SubjectOperationRight};
 use std::sync::atomic::AtomicU64;
@@ -62,7 +62,9 @@ pub(super) fn set(
         .as_ref()
         .ok_or_else(|| ApiError::ServiceUnavailable("R3AKT HTTP writes unavailable".to_string()))?;
     let started = Instant::now();
-    let mut store = RchSqliteStore::open(path.as_ref())
+    let mut store = state
+        .store_pool
+        .write(path.as_ref())
         .map_err(|error| ApiError::Internal(error.to_string()))?;
     let result = store.set_operation_right(
         subject_type,

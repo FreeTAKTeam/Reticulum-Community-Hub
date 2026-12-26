@@ -1,17 +1,6 @@
 use super::{MessageRecord, RchCommandTransaction, RchCoreError, params};
 use rusqlite::OptionalExtension;
 
-#[derive(serde::Deserialize)]
-struct DispatchPayloadDestination {
-    request: DispatchRequestDestination,
-}
-
-#[derive(serde::Deserialize)]
-struct DispatchRequestDestination {
-    #[serde(default)]
-    destination: Option<serde_json::Value>,
-}
-
 impl RchCommandTransaction<'_> {
     pub fn stage_operation_admission(
         &self,
@@ -117,15 +106,16 @@ impl RchCommandTransaction<'_> {
         let mut message = self.message(parent)?.ok_or_else(|| {
             RchCoreError::RecoveryRequired("durable intent lost its parent message".into())
         })?;
+        let stored = message.clone();
         let mut statement = self.transaction.prepare_cached(
-            "SELECT daemon_message_id,receipt_status,payload FROM rch_broker_dispatch WHERE message_id=?1 ORDER BY operation_id LIMIT 257",
+            "SELECT daemon_message_id,receipt_status,destination FROM rch_broker_dispatch WHERE message_id=?1 ORDER BY operation_id LIMIT 257",
         )?;
         let rows = statement
             .query_map([parent], |r| {
                 Ok((
                     r.get::<_, Option<String>>(0)?,
                     r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(2)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -156,16 +146,14 @@ impl RchCommandTransaction<'_> {
         message.delivery_state = state.into();
         let targets = rows
             .iter()
-            .map(|(id, status, payload)| {
-                let parsed: DispatchPayloadDestination = serde_json::from_str(payload)
-                    .map_err(|e| RchCoreError::Decode(e.to_string()))?;
-                Ok(serde_json::json!({
+            .map(|(id, status, destination)| {
+                serde_json::json!({
                     "message_id": id,
-                    "destination": parsed.request.destination,
+                    "destination": destination,
                     "status": status
-                }))
+                })
             })
-            .collect::<Result<Vec<_>, RchCoreError>>()?;
+            .collect::<Vec<_>>();
         if rows.len() == 1 {
             message.delivery_metadata["reticulumd_message_id"] = serde_json::json!(rows[0].0);
         }
@@ -183,7 +171,10 @@ impl RchCommandTransaction<'_> {
         if let Some((key, value)) = extra_metadata {
             message.delivery_metadata[key] = value;
         }
-        self.stage_message(&message)?;
+        // A repeated receipt changes nothing; do not rewrite the whole message for it.
+        if message != stored {
+            self.stage_message(&message)?;
+        }
         Ok(message)
     }
 }

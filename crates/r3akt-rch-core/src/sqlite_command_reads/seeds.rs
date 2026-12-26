@@ -296,17 +296,20 @@ impl ReadSet<'_> {
             all!(r, clients, "rch_clients");
         }
         if kind.starts_with("rem.registry.") && kind.ends_with("peers.list") {
-            let mut statement = r
-                .connection
-                .prepare("SELECT payload FROM rch_identity_announces WHERE last_seen_ts_ms>=?1")?;
+            let mut statement = r.connection.prepare_cached(
+                "SELECT rowid,payload FROM rch_identity_announces WHERE last_seen_ts_ms>=?1",
+            )?;
             let mut rows =
                 statement.query([utc_now_ms().saturating_sub(RECENT_ANNOUNCE_WINDOW_MS)])?;
             while let Some(row) = rows.next()? {
-                let payload: Vec<u8> = row.get(0)?;
+                let payload: Vec<u8> = row.get(1)?;
                 let record: IdentityAnnounceRecord = decode_msgpack(&payload)?;
                 r.rows += 1;
                 r.bytes += payload.len();
-                if record.client_type.trim().eq_ignore_ascii_case("rem") {
+                if record.client_type.trim().eq_ignore_ascii_case("rem")
+                    && r.loaded
+                        .insert(("rch_identity_announces".into(), row.get(0)?))
+                {
                     r.snapshot.identity_announces.push(record);
                 }
             }
@@ -316,9 +319,9 @@ impl ReadSet<'_> {
                 all!(r, clients, "rch_clients");
             }
             "mission.events.list" => {
-                let mut statement = r
-                    .connection
-                    .prepare("SELECT payload FROM rch_audit_events ORDER BY id DESC LIMIT 50")?;
+                let mut statement = r.connection.prepare_cached(
+                    "SELECT payload FROM rch_audit_events ORDER BY id DESC LIMIT 50",
+                )?;
                 let rows = statement.query_map([], |row| row.get::<_, Vec<u8>>(0))?;
                 for row in rows {
                     let bytes = row?;

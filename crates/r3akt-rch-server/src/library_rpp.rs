@@ -5,6 +5,7 @@
 //! database. It serves Packages that `mission.library.item.fetch` prepared,
 //! only to the identities it granted.
 use super::{AppState, RchSqliteStore};
+use r3akt_rch_core::{LibraryRppPackage, RchCoreError};
 use rns_transport::identity::PrivateIdentity;
 use rns_transport::iface::tcp_client::TcpClient;
 use rns_transport::transport::{Transport, TransportConfig};
@@ -103,6 +104,24 @@ fn load_identity(path: &Path) -> std::io::Result<PrivateIdentity> {
     Ok(identity)
 }
 
+/// Every published package, with the stored path of its file while that still exists.
+fn packages_with_files(
+    database: &Path,
+) -> Result<Vec<(LibraryRppPackage, Option<String>)>, RchCoreError> {
+    let store = RchSqliteStore::open_read_only(database)?;
+    store
+        .library_rpp_packages()?
+        .into_iter()
+        .map(|package| {
+            let file = match store.load_file_attachment(package.file_id, "file")? {
+                None => store.load_file_attachment(package.file_id, "image")?,
+                file => file,
+            };
+            Ok((package, file.map(|record| record.path)))
+        })
+        .collect()
+}
+
 /// Starts the sidecar when `RCH_RPP_TCP` is set and the hub has a database.
 pub(crate) fn spawn_library_rpp(state: AppState) -> Option<tokio::task::JoinHandle<()>> {
     let endpoint = std::env::var("RCH_RPP_TCP")
@@ -139,9 +158,19 @@ pub(crate) fn spawn_library_rpp(state: AppState) -> Option<tokio::task::JoinHand
             blob_dir,
         });
         // Grants are per fetch; a REM fetching again after restart is re-granted.
-        let packages = RchSqliteStore::open_read_only(&database)
-            .and_then(|store| store.library_rpp_packages());
-        for package in packages.unwrap_or_default() {
+        let packages = match crate::offload::blocking(move || packages_with_files(&database)).await
+        {
+            Ok(Ok(packages)) => packages,
+            Ok(Err(error)) => {
+                eprintln!("library rpp: packages not republished: {error}");
+                Vec::new()
+            }
+            Err(error) => {
+                eprintln!("library rpp: packages not republished: {error}");
+                Vec::new()
+            }
+        };
+        for (package, file) in packages {
             let Some(shared) = shared_package(
                 &package.package_token,
                 package.manifest,
@@ -149,21 +178,7 @@ pub(crate) fn spawn_library_rpp(state: AppState) -> Option<tokio::task::JoinHand
             ) else {
                 continue;
             };
-            let path = RchSqliteStore::open_read_only(&database)
-                .ok()
-                .and_then(|store| {
-                    store
-                        .load_file_attachment(package.file_id, "file")
-                        .ok()
-                        .flatten()
-                        .or_else(|| {
-                            store
-                                .load_file_attachment(package.file_id, "image")
-                                .ok()
-                                .flatten()
-                        })
-                })
-                .map(|record| rpp.source_path(package.file_id, &record.path));
+            let path = file.map(|file| rpp.source_path(package.file_id, &file));
             if let Some(path) = path
                 && rpp
                     .served

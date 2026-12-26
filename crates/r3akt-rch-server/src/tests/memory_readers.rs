@@ -143,15 +143,36 @@ async fn limited_chat_keeps_filters_stable_timestamp_ties_visibility_and_attachm
 }
 
 #[test]
-fn announce_free_http_commands_are_explicit_and_do_not_include_rem() {
-    assert!(r3akt_http_read_without_announces(
-        "mission.registry.skill.list"
+fn read_only_commands_decode_only_the_rows_they_answer_from() {
+    let (state, directory) = fixture();
+    corrupt_announce(&directory);
+    Connection::open(directory.join("state.db"))
+        .expect("DB")
+        .execute_batch(
+            "INSERT INTO rch_assets(asset_uid,payload) VALUES('bad',X'C1');
+             INSERT INTO rch_checklists(uid,payload) VALUES('bad',X'C1');",
+        )
+        .expect("unrelated malformed rows");
+    for command in [
+        "mission.registry.skill.list",
+        "mission.registry.mission.list",
+    ] {
+        assert!(
+            r3akt_command(&state, command, json!({})).is_ok(),
+            "{command}"
+        );
+    }
+    assert!(checklist_command(&state, "checklist.template.list", json!({})).is_ok());
+    assert!(matches!(
+        r3akt_command(
+            &state,
+            "mission.registry.mission.get",
+            json!({"mission_uid":"missing"})
+        ),
+        Err(ApiError::NotFound(_))
     ));
-    assert!(!r3akt_http_read_without_announces("rem.team.list"));
-    assert!(!r3akt_http_read_without_announces(
-        "rem.registry.peers.list"
-    ));
-    assert!(!r3akt_http_read_without_announces("future.list"));
+    drop(state);
+    std::fs::remove_dir_all(directory).expect("cleanup");
 }
 
 #[tokio::test]

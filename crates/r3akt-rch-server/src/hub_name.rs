@@ -1,8 +1,8 @@
 use super::{
-    ApiError, AppState, ConfigFileKind, HUB_NAME_SETTING, Json, RchSqliteStore, State, Value,
-    app_info_payload, backup_config_file, config_text_section_raw_value, config_text_section_value,
-    json, normalize_optional_text, read_config_file, record_system_event, setup_files,
-    topic_diagnostics, upsert_ini_setting, validate_ini_text, with_core_store_write,
+    ApiError, AppState, ConfigFileKind, HUB_NAME_SETTING, Json, State, Value, app_info_payload,
+    backup_config_file, config_text_section_raw_value, config_text_section_value, json,
+    normalize_optional_text, read_config_file, record_system_event, setup_files, topic_diagnostics,
+    upsert_ini_setting, validate_ini_text, with_core_store_write,
 };
 
 pub(super) fn validate(name: &str) -> Result<(), ApiError> {
@@ -32,7 +32,9 @@ pub(super) fn resolve(state: &AppState) -> Result<String, ApiError> {
         .sqlite_path
         .as_ref()
         .map(|path| {
-            RchSqliteStore::open_read_only(path.as_ref())
+            state
+                .store_pool
+                .read(path.as_ref())
                 .and_then(|store| store.setting_value(HUB_NAME_SETTING))
                 .map_err(|error| ApiError::Internal(format!("cannot read hub name: {error}")))
         })

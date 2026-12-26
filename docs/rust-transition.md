@@ -391,6 +391,9 @@ kept and the others move, with their raw payloads, to
 `rch_messages_identity_archive`; the schema 11 migration record names the
 archived row count. No payload is discarded. Fresh and upgraded databases receive the same message indexes.
 
+SQLite schema 12, connection reuse, commit order and measurements are described in
+[SQLite persistence and concurrency](issue-430-sqlite-optimization.md).
+
 Topic attachment detachment uses the existing topic index and bounded batches of
 256 matching rows, without decoding unrelated attachments. Record writers keep
 payloads and projections aligned in their existing transaction. There is no

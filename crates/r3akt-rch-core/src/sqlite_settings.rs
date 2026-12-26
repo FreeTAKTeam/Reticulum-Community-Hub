@@ -41,7 +41,7 @@ impl RchSqliteStore {
         &mut self,
         keys: [&str; N],
     ) -> Result<[Option<String>; N], RchCoreError> {
-        let transaction = self.connection.transaction()?;
+        let transaction = self.read_transaction()?;
         let mut values = std::array::from_fn(|_| None);
         for (index, key) in keys.iter().enumerate() {
             values[index] = transaction

@@ -36,7 +36,7 @@ impl ReadSet<'_> {
             .collect::<HashSet<_>>();
         loop {
             let before = r.rows;
-            for subscriber in r.snapshot.subscribers.clone() {
+            each!(r, subscribers, subscriber, {
                 select!(
                     r,
                     topics,
@@ -60,8 +60,8 @@ impl ReadSet<'_> {
                         Some(subscriber.node_id.as_str())
                     );
                 }
-            }
-            for link in r.snapshot.team_member_client_links.clone() {
+            });
+            each!(r, team_member_client_links, link, {
                 select!(
                     r,
                     team_members,
@@ -69,8 +69,8 @@ impl ReadSet<'_> {
                     "uid",
                     Some(link.team_member_uid.as_str())
                 );
-            }
-            for member in r.snapshot.team_members.clone() {
+            });
+            each!(r, team_members, member, {
                 if target_members.contains(&member.uid)
                     || matches!(
                         kind,
@@ -107,8 +107,8 @@ impl ReadSet<'_> {
                         Some(member.uid.as_str())
                     );
                 }
-            }
-            for team in r.snapshot.teams.clone() {
+            });
+            each!(r, teams, team, {
                 if !target_teams.contains(&team.uid)
                     && !expand
                     && kind != "mission.registry.team.list"
@@ -145,8 +145,8 @@ impl ReadSet<'_> {
                         Some(team.uid.as_str())
                     );
                 }
-            }
-            for link in r.snapshot.mission_team_links.clone() {
+            });
+            each!(r, mission_team_links, link, {
                 select!(
                     r,
                     missions,
@@ -160,8 +160,8 @@ impl ReadSet<'_> {
                 {
                     select!(r, teams, "rch_teams", "uid", Some(link.team_uid.as_str()));
                 }
-            }
-            for asset in r.snapshot.assets.clone() {
+            });
+            each!(r, assets, asset, {
                 target_members.extend(asset.team_member_uid.clone());
                 select!(
                     r,
@@ -178,7 +178,7 @@ impl ReadSet<'_> {
                         "asset_uid",
                         Some(asset.asset_uid.as_str())
                     );
-                    let mut statement=r.connection.prepare("SELECT assignment_uid FROM rch_assignment_payload_assets WHERE asset_uid=?1")?;
+                    let mut statement=r.connection.prepare_cached("SELECT assignment_uid FROM rch_assignment_payload_assets WHERE asset_uid=?1")?;
                     let ids = statement
                         .query_map([&asset.asset_uid], |row| row.get::<_, String>(0))?
                         .collect::<Result<Vec<_>, _>>()?;
@@ -192,8 +192,8 @@ impl ReadSet<'_> {
                         );
                     }
                 }
-            }
-            for link in r.snapshot.assignment_asset_links.clone() {
+            });
+            each!(r, assignment_asset_links, link, {
                 select!(
                     r,
                     assignments,
@@ -208,8 +208,8 @@ impl ReadSet<'_> {
                     "asset_uid",
                     Some(link.asset_uid.as_str())
                 );
-            }
-            for assignment in r.snapshot.assignments.clone() {
+            });
+            each!(r, assignments, assignment, {
                 select!(
                     r,
                     missions,
@@ -241,8 +241,8 @@ impl ReadSet<'_> {
                 for asset in &assignment.assets {
                     select!(r, assets, "rch_assets", "asset_uid", Some(asset.as_str()));
                 }
-            }
-            for task in r.snapshot.checklist_tasks.clone() {
+            });
+            each!(r, checklist_tasks, task, {
                 select!(
                     r,
                     checklists,
@@ -277,8 +277,8 @@ impl ReadSet<'_> {
                         Some(task.task_uid.as_str())
                     );
                 }
-            }
-            for checklist in r.snapshot.checklists.clone() {
+            });
+            each!(r, checklists, checklist, {
                 select!(
                     r,
                     missions,
@@ -316,8 +316,8 @@ impl ReadSet<'_> {
                     "uid",
                     checklist.template_uid.as_deref()
                 );
-            }
-            for template in r.snapshot.checklist_templates.clone() {
+            });
+            each!(r, checklist_templates, template, {
                 select!(
                     r,
                     checklist_columns,
@@ -334,8 +334,8 @@ impl ReadSet<'_> {
                         Some(template.uid.as_str())
                     );
                 }
-            }
-            for requirement in r.snapshot.task_skill_requirements.clone() {
+            });
+            each!(r, task_skill_requirements, requirement, {
                 select!(
                     r,
                     skills,
@@ -343,7 +343,7 @@ impl ReadSet<'_> {
                     "skill_uid",
                     Some(requirement.skill_uid.as_str())
                 );
-            }
+            });
             if kind == "mission.registry.team_member_skill.upsert"
                 && let (Some(identity), Some(skill)) = (
                     text(args, &["team_member_rns_identity"]),
@@ -371,7 +371,7 @@ impl ReadSet<'_> {
                 let records=r.query("SELECT payload FROM rch_task_skill_requirements WHERE task_uid=?1 AND skill_uid=?2",&[&task,&skill])?;
                 r.snapshot.task_skill_requirements.extend(records);
             }
-            for eam in r.snapshot.eam_snapshots.clone() {
+            each!(r, eam_snapshots, eam, {
                 target_teams.insert(eam.team_uid.clone());
                 target_members.insert(eam.team_member_uid.clone());
                 select!(
@@ -382,13 +382,13 @@ impl ReadSet<'_> {
                     Some(eam.team_member_uid.as_str())
                 );
                 select!(r, teams, "rch_teams", "uid", Some(eam.team_uid.as_str()));
-            }
+            });
             r.mission_dependencies(kind, &target_missions, expand, &expansions)?;
             if r.rows == before {
                 break;
             }
         }
-        for client in r.snapshot.clients.clone() {
+        each!(r, clients, client, {
             select!(
                 r,
                 identity_states,
@@ -396,7 +396,7 @@ impl ReadSet<'_> {
                 "identity",
                 normalize_hash(Some(&client.identity)).as_deref()
             );
-        }
+        });
         let mut identities = r
             .snapshot
             .team_members
@@ -435,7 +435,7 @@ impl ReadSet<'_> {
                 identity.as_deref()
             );
         }
-        for announce in r.snapshot.identity_announces.clone() {
+        each!(r, identity_announces, announce, {
             select!(
                 r,
                 identity_rem_modes,
@@ -470,7 +470,7 @@ impl ReadSet<'_> {
                     .as_deref()
                     .and_then(|v| normalize_hash(Some(v)))
             );
-        }
+        });
         Ok(())
     }
 }

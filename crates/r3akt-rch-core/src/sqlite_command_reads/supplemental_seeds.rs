@@ -173,7 +173,7 @@ impl ReadSet<'_> {
                 identity.as_deref()
             );
             if let Some(identity) = identity {
-                let mut query=r.connection.prepare("SELECT team_member_uid FROM rch_member_payload_clients WHERE client_identity=?1")?;
+                let mut query=r.connection.prepare_cached("SELECT team_member_uid FROM rch_member_payload_clients WHERE client_identity=?1")?;
                 let ids = query
                     .query_map([identity], |row| row.get::<_, String>(0))?
                     .collect::<Result<Vec<_>, _>>()?;

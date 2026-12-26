@@ -1,6 +1,7 @@
 mod sensor_telemetry;
 pub(crate) use sensor_telemetry::initialize;
 mod broker_application;
+pub(crate) use broker_application::insert_system_event;
 mod library;
 pub use library::LibraryRppPackage;
 mod marker_pictures;
@@ -43,7 +44,7 @@ impl RchSqliteStore {
         &self,
         read: impl FnOnce(&Self) -> Result<T, RchCoreError>,
     ) -> Result<T, RchCoreError> {
-        let transaction = self.connection.unchecked_transaction()?;
+        let transaction = self.read_transaction()?;
         let result = read(self)?;
         transaction.commit()?;
         Ok(result)
@@ -80,18 +81,9 @@ impl RchSqliteStore {
         };
         let core = RchCore::from_snapshot(before.clone())?;
         Ok(RchCommandTransaction {
-            changes_before: transaction.total_changes(),
-            started: std::time::Instant::now(),
-            transaction,
             before,
             core,
-            checklist,
-            inbox: None,
-            rejection: None,
-            staged_outbound_intents: Cell::new(0),
-            domain_snapshot: true,
-            rows_read: 0,
-            payload_bytes_read: 0,
+            ..RchCommandTransaction::empty(transaction, checklist, true)
         })
     }
 
@@ -137,6 +129,26 @@ impl RchSqliteStore {
             params![next.node_id, next.topic_id, encode_msgpack(next)?])?;
         transaction.commit()?;
         Ok(())
+    }
+}
+
+impl<'conn> RchCommandTransaction<'conn> {
+    fn empty(transaction: Transaction<'conn>, checklist: bool, domain_snapshot: bool) -> Self {
+        let core = RchCore::new();
+        Self {
+            changes_before: transaction.total_changes(),
+            started: std::time::Instant::now(),
+            transaction,
+            before: core.snapshot(),
+            core,
+            checklist,
+            inbox: None,
+            rejection: None,
+            staged_outbound_intents: Cell::new(0),
+            domain_snapshot,
+            rows_read: 0,
+            payload_bytes_read: 0,
+        }
     }
 }
 
@@ -310,24 +322,26 @@ impl RchSqliteStore {
     ) -> Result<RchCommandTransaction<'_>, RchCoreError> {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
-        let core = RchCore::new();
-        let before = core.snapshot();
-        let mut unit = RchCommandTransaction {
-            changes_before: transaction.total_changes(),
-            started: std::time::Instant::now(),
-            transaction,
-            before,
-            core,
-            checklist,
-            inbox: None,
-            rejection: None,
-            staged_outbound_intents: Cell::new(0),
-            domain_snapshot: true,
-            rows_read: 0,
-            payload_bytes_read: 0,
-        };
+        let mut unit = RchCommandTransaction::empty(transaction, checklist, true);
         unit.prepare_command(command)?;
         Ok(unit)
+    }
+
+    /// The rows a read-only command needs, from one snapshot and without a write reservation.
+    pub fn load_command_core(
+        &self,
+        command: &super::MissionCommandEnvelope,
+    ) -> Result<RchCore, RchCoreError> {
+        let mut unit = RchCommandTransaction::empty(self.read_transaction()?, false, true);
+        unit.prepare_command(command)?;
+        Ok(unit.core)
+    }
+
+    /// Sensor staging reads the one marker it changes, so nothing is loaded up front.
+    pub fn begin_operator_sensor(&mut self) -> Result<RchCommandTransaction<'_>, RchCoreError> {
+        let transaction =
+            Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        Ok(RchCommandTransaction::empty(transaction, false, true))
     }
 }
 impl RchCommandTransaction<'_> {
