@@ -13,6 +13,13 @@ limitations, and artifact identity are tracked in
 [`stabilization-v3.0.0-preview.11.md`](stabilization-v3.0.0-preview.11.md).
 The [preview.10 report](stabilization-v3.0.0-preview.10.md) records the earlier release.
 
+## v3.0.0-rc.5 full-platform candidate
+
+RC5 moves the SDK and daemon to Fabric 0.21.0 at
+`63bb68eb7ce9ceff42873f16c026a32b4b2a8ca6`; RC4 had shipped Fabric 0.20.0
+at `3d2d5181c81682dbea6ab347c85566b48bcad2f9`. See [the RC5 notes](release-notes-v3.0.0-rc.5.md).
+The package matrix and qualification limits are unchanged from RC4.
+
 ## v3.0.0-rc.4 full-platform candidate
 
 RC4 moves the SDK and daemon to Fabric 0.20.0 at
