@@ -1,4 +1,4 @@
-//! A phone that starts a video of its own, from the right it needs to its end.
+//! A phone that starts a video of its own, from its first request to its end.
 use super::phone::Phones;
 use super::*;
 
@@ -52,13 +52,8 @@ fn address(result: &Value) -> (String, String, String) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn only_someone_with_the_right_may_send() {
+async fn a_team_phone_may_send_until_an_operator_revokes_it() {
     let phones = Phones::new().await;
-    refused(&phones.publish(PHONE, json!({})).await, "unauthorized");
-    // The right belongs to one person, not to the team.
-    phones.right(Method::PUT, "team_member", MEMBER).await;
-    let mate = phones.publish(OFFLINE_PHONE, json!({})).await;
-    refused(&mate, "unauthorized");
     let (id, path, key) = address(&phones.publish(PHONE, json!({"device": "binox"})).await);
     phones.setup.pass().await;
     let access = |key: String| {
@@ -84,7 +79,7 @@ async fn only_someone_with_the_right_may_send() {
         .await;
     assert_eq!(list["result"]["items"][0]["stream_id"], id);
 
-    // Without the right it ends by itself.
+    // Revoked, it ends by itself, and only for this client.
     phones.right(Method::DELETE, "team_member", MEMBER).await;
     phones.setup.pass().await;
     assert!(phones.listed().await.is_empty());
@@ -101,12 +96,18 @@ async fn only_someone_with_the_right_may_send() {
         ]
     );
     refused(&phones.publish(PHONE, json!({})).await, "unauthorized");
+    address(&phones.publish(OFFLINE_PHONE, json!({})).await);
+    phones.right(Method::PUT, "team_member", MEMBER).await;
+    address(&phones.publish(PHONE, json!({})).await);
+
+    // One client can be revoked, whatever its member may do.
+    phones.right(Method::DELETE, "identity", PHONE).await;
+    refused(&phones.publish(PHONE, json!({})).await, "unauthorized");
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_denial_wins_and_a_wrong_request_adds_nothing() {
     let phones = Phones::new().await;
-    phones.right(Method::PUT, "identity", PHONE).await;
     let ask = |args| phones.publish(PHONE, args);
     let other_team = r3akt_profile_rch::teams::CANONICAL_TEAMS[1].0;
     refused(&ask(json!({"team_uid": other_team})).await, "not_in_team");
@@ -121,6 +122,7 @@ async fn a_denial_wins_and_a_wrong_request_adds_nothing() {
     }
     assert!(phones.listed().await.is_empty());
     address(&ask(json!({})).await);
+    phones.right(Method::PUT, "identity", PHONE).await;
     phones.right(Method::DELETE, "team_member", MEMBER).await;
     refused(&ask(json!({})).await, "unauthorized");
 }
@@ -128,7 +130,6 @@ async fn a_denial_wins_and_a_wrong_request_adds_nothing() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_has_one_stream_for_each_device() {
     let phones = Phones::new().await;
-    phones.right(Method::PUT, "team_member", MEMBER).await;
     let first = address(&phones.publish(PHONE, json!({})).await);
     phones.live(&first.0).await;
     // Its first answer may be lost, so a live stream is given again.
@@ -162,7 +163,6 @@ async fn a_phone_has_one_stream_for_each_device() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unused_stream_leaves_and_a_used_one_stays() {
     let phones = Phones::new().await;
-    phones.right(Method::PUT, "team_member", MEMBER).await;
     let (used, ..) = address(&phones.publish(PHONE, json!({})).await);
     let (stopped, ..) = address(&phones.publish(PHONE, json!({"device": "drone"})).await);
     address(&phones.publish(PHONE, json!({"device": "binox"})).await);
@@ -189,7 +189,6 @@ async fn an_unused_stream_leaves_and_a_used_one_stays() {
 #[tokio::test(flavor = "multi_thread")]
 async fn phones_can_not_fill_the_hub() {
     let phones = Phones::new().await;
-    phones.right(Method::PUT, "team_member", MEMBER).await;
     for number in 0..9 {
         phones.stream(&format!("Of a phone {number}"), TEAM).await;
     }

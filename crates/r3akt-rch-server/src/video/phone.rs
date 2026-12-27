@@ -2,8 +2,9 @@
 //!
 //! To watch, the hub passes the phone's WebRTC offer to `MediaMTX` and sends the
 //! answer back over LXMF. The video then goes straight from `MediaMTX` to the
-//! phone, which never gets an address or a key. To send, a phone needs the
-//! right to, and gets the address and key of a stream of its own.
+//! phone, which never gets an address or a key. To send, a phone of a team asks,
+//! and gets the address and key of a stream of its own, unless an operator
+//! revoked that.
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -225,7 +226,7 @@ fn publish(
         return refuse("not_in_team", "team_uid must be a team of this phone");
     };
     if !publisher.allowed {
-        return refuse("unauthorized", "an operator must give you the video right");
+        return refuse("unauthorized", "an operator revoked video for this client");
     }
     let asked = NewStream {
         name: text("name").unwrap_or_default(),

@@ -20,6 +20,8 @@ import { useToastStore } from "../stores/toasts";
 import { resolveTeamMemberPrimaryLabel } from "../utils/team-members";
 
 const TEAM_MEMBER_SUBJECT = "team_member";
+/** The hub allows this to every team member until an operator denies it. */
+const DEFAULT_OPERATION = "mission.video.publish";
 
 type ScopeMode = "global" | "mission";
 type ExplicitState = boolean | null;
@@ -199,6 +201,8 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
 
   const roleProvidesOperation = (role: string, operation: string): boolean =>
     Boolean(missionRoleBundles.value[role]?.includes(operation));
+  const heldByDefault = (operation: string): boolean =>
+    scopeMode.value === "global" && operation === DEFAULT_OPERATION;
 
   const getBaselineExplicit = (subjectId: string, operation: string): ExplicitState => {
     const key = operationKey(subjectId, operation);
@@ -213,7 +217,7 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
     if (explicitState === false) {
       return false;
     }
-    return roleProvidesOperation(getRoleDraft(subjectId), operation);
+    return heldByDefault(operation) || roleProvidesOperation(getRoleDraft(subjectId), operation);
   };
 
   const cellEnabled = (subjectId: string, operation: string): boolean => {
@@ -508,7 +512,8 @@ export const useTeamRightsMatrix = (options: UseTeamRightsMatrixOptions) => {
         for (const operation of operationList.value) {
           const draftEffective = cellEnabled(subjectId, operation);
           const baselineExplicit = getBaselineExplicit(subjectId, operation);
-          const nextRoleProvides = scopeMode.value === "mission" && roleProvidesOperation(nextRole, operation);
+          const nextRoleProvides = heldByDefault(operation)
+            || (scopeMode.value === "mission" && roleProvidesOperation(nextRole, operation));
 
           let desiredExplicit: ExplicitState = null;
           if (!draftEffective) {
