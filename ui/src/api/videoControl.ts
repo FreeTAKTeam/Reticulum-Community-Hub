@@ -81,10 +81,10 @@ export const testVideoServer = async (settings: VideoServerSettings): Promise<Vi
   return { version: string(response.version) || null, problems: strings(response.problems) };
 };
 
-/** Lets one person start a video from a phone. */
+/** To start a video from a phone. Everyone in a team may, until an operator revokes it. */
 const SEND_RIGHT = { operation: "mission.video.publish", scope_type: "global" };
 
-/** Whom an operator gave the right: a team member, or an identity. */
+/** A team member with all their devices, or the identity of one device. */
 export interface VideoSender {
   type: string;
   id: string;
@@ -92,16 +92,17 @@ export interface VideoSender {
 
 const grant = ({ type, id }: VideoSender) => ({ ...SEND_RIGHT, subject_type: type, subject_id: id });
 
-export const videoSenders = async (): Promise<VideoSender[]> => {
+/** Whom an operator revoked. */
+export const revokedVideoSenders = async (): Promise<VideoSender[]> => {
   const response = await get<unknown>(`${endpoints.r3aktRightsGrants}?${new URLSearchParams(SEND_RIGHT)}`);
   if (!Array.isArray(response)) { throw invalid(); }
-  return response.filter(record).filter(({ granted }) => granted === true)
+  return response.filter(record).filter(({ granted }) => granted === false)
     .map(({ subject_type, subject_id }) => ({ type: string(subject_type), id: string(subject_id) }));
 };
 export const allowVideoSender = async (sender: VideoSender): Promise<void> => {
   await put<unknown>(endpoints.r3aktRightsGrants, grant(sender));
 };
-/** Ends the videos that the person sends. */
-export const withdrawVideoSender = async (sender: VideoSender): Promise<void> => {
+/** Also ends the videos that they send now. */
+export const revokeVideoSender = async (sender: VideoSender): Promise<void> => {
   await request<unknown>(endpoints.r3aktRightsGrants, { method: "DELETE", body: grant(sender) });
 };

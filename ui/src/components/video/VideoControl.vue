@@ -63,7 +63,7 @@
       <p class="control-question">
         {{ removing?.live ? "The video ends now. " : "" }}The device's address and key stop working for good.
         {{ removing?.fromPhone
-          ? "The phone can start a new video. To keep it out, use Stop, or take back the person's right."
+          ? "The phone can start a new video. To keep it out, use Stop, or revoke the person under Videos from REM."
           : "To use it again, add it as a new video." }}
       </p>
       <template #footer>

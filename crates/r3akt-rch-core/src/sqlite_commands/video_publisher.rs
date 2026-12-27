@@ -11,7 +11,7 @@ use super::{RchCommandTransaction, RchCoreError, RchSqliteStore};
 #[derive(Debug, PartialEq, Eq)]
 pub struct VideoPublisher {
     pub member_uid: String,
-    /// Holds [`VIDEO_PUBLISH_OPERATION`].
+    /// False once an operator revoked [`VIDEO_PUBLISH_OPERATION`].
     pub allowed: bool,
 }
 
@@ -38,7 +38,8 @@ impl RchCommandTransaction<'_> {
 }
 
 /// Reads the current rows, so a right or a membership that was withdrawn a
-/// moment ago no longer counts. A denial wins over a grant.
+/// moment ago no longer counts. Being in the team is enough: only a denial, for
+/// the member or for this one client, keeps a phone out.
 fn publisher(
     connection: &Connection,
     destination: &str,
@@ -66,7 +67,7 @@ fn publisher(
         .collect::<Result<Vec<_>, RchCoreError>>()?;
     Ok(Some(VideoPublisher {
         member_uid,
-        allowed: !rights.is_empty() && rights.into_iter().all(|granted| granted),
+        allowed: rights.into_iter().all(|granted| granted),
     }))
 }
 

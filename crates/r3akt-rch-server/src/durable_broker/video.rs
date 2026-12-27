@@ -1,6 +1,6 @@
 //! Video over LXMF: the `mission.video.*` commands, answered to the sender only.
 //! A phone may see and watch the streams of its own teams, which are the ones
-//! that the hub announces to it. To send one it needs a right.
+//! that the hub announces to it. It may send one unless an operator revoked that.
 use std::collections::BTreeMap;
 use std::time::Instant;
 

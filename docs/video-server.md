@@ -135,9 +135,11 @@ A refusal has one of these codes: `video_off`, `invalid_payload`, `not_live`, `b
 
 ## Who may start a video from a phone
 
-Only someone with the right `mission.video.publish`. Nobody has it at first, no role includes it, and it does not depend on **Authorization Required**. Give it under **Files > Video control > Videos from REM**, or under **Users** in the rights matrix with the scope **Global**. Over the API it is an operation right like any other: `PUT` and `DELETE /api/r3akt/rights/grants` with `subject_type` `team_member`, the member's `subject_id` and the `operation`. A denial wins over a grant.
+Everyone in a team, without a key or an address to enter: the app asks with `mission.video.publish` and gets its own. It does not depend on **Authorization Required**.
 
-- **Taking the right back**, banning the phone or taking the person out of the team ends their videos within 3 seconds and withdraws the keys.
+To keep someone out, revoke it under **Files > Video control > Videos from REM**, for a person with all their devices or for one device. **Users** has it too, in the rights matrix with the scope **Global**. Over the API it is the operation right `mission.video.publish`: `DELETE /api/r3akt/rights/grants` revokes and `PUT` allows again, with `subject_type` `team_member` and the member's `subject_id`, or `identity` and the device's identity. A denial for either is enough.
+
+- **Revoking**, banning the phone or taking the person out of the team ends their videos within 3 seconds and withdraws the keys.
 - **One stream for each device:** a phone that asks again while its video is live gets the same address, because the first answer can be lost. Otherwise it gets a new one, and the old key is refused.
 - **Limits:** at most 9 streams of phones at a time, within the 32 that a hub holds.
 - **Unused:** RCH keeps a phone's stream for 10 minutes while nothing arrives, so a phone that lost its network can go on. Then the stream and its key are gone.

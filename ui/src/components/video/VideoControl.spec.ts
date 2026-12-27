@@ -11,7 +11,7 @@ vi.mock("../../api/video", () => ({ videoOverview: vi.fn() }));
 vi.mock("../../api/videoControl", () => ({
   addVideo: vi.fn(), removeVideo: vi.fn(), startVideo: vi.fn(), stopVideo: vi.fn(),
   videoServer: vi.fn(), saveVideoServer: vi.fn(), testVideoServer: vi.fn(),
-  videoSenders: vi.fn(), allowVideoSender: vi.fn(), withdrawVideoSender: vi.fn()
+  revokedVideoSenders: vi.fn(), allowVideoSender: vi.fn(), revokeVideoSender: vi.fn()
 }));
 
 const media = { viewers: 2, bitrate: 2_100_000, codec: "H264", width: 1280, height: 720, recording: false };
@@ -55,7 +55,7 @@ beforeEach(() => {
   localStorage.clear();
   setActivePinia(createPinia());
   vi.mocked(control.videoServer).mockResolvedValue({ settings, fixed: [], canSave: true });
-  vi.mocked(control.videoSenders).mockResolvedValue([]);
+  vi.mocked(control.revokedVideoSenders).mockResolvedValue([]);
   vi.mocked(get).mockResolvedValue([]);
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -160,33 +160,39 @@ it("warns before a new server address ends live videos", async () => {
   expect(host.textContent).toContain("ends the live videos");
 });
 
-it("gives and takes back the right to start a video from REM", async () => {
+it("revokes a person or one device, and allows them again", async () => {
   vi.mocked(get).mockImplementation(async (path) => path.endsWith("teams")
     ? [{ uid: "team", color: "YELLOW" }]
-    : [{ uid: "ana", callsign: "Ana", team_uid: "team" }, { uid: "ben", display_name: "Ben" }]);
-  const ana = { type: "team_member", id: "ana" };
+    : [
+      { uid: "ana", callsign: "Ana", team_uid: "team", rns_identity: "aaaaaaaa11", client_identities: ["aaaaaaaa11", "bbbbbbbb22"] },
+      { uid: "ben", display_name: "Ben", rns_identity: "cccccccc33", client_identities: ["cccccccc33"] }
+    ]);
+  const drone = { type: "identity", id: "bbbbbbbb22" };
+  const offered = () => [...document.querySelectorAll("#video-sender option")].map((option) => option.textContent?.trim());
   show([]);
   await mount();
   const panel = () => host.querySelector("[aria-label='Videos from REM']")?.textContent ?? "";
-  expect(panel()).toContain("Nobody yet");
-  expect(button("Give the right").disabled).toBe(true);
+  expect(panel()).toContain("Nobody is revoked");
+  expect(button("Revoke").disabled).toBe(true);
+  expect(offered()).toEqual([
+    "Choose a person or device", "Ana · Yellow team", "Ana · Yellow team · device aaaaaaaa",
+    "Ana · Yellow team · device bbbbbbbb", "Ben"
+  ]);
 
-  vi.mocked(control.videoSenders).mockResolvedValue([ana]);
-  await fill("video-sender", "ana");
-  await press("Give the right");
-  expect(control.allowVideoSender).toHaveBeenCalledWith(ana);
-  expect(button("Take back from Ana · Yellow team")).toBeTruthy();
-  // Someone who has it is no longer offered.
-  expect([...document.querySelectorAll("#video-sender option")].map((option) => option.textContent?.trim()))
-    .toEqual(["Choose a person", "Ben"]);
+  vi.mocked(control.revokedVideoSenders).mockResolvedValue([drone]);
+  await fill("video-sender", "identity-bbbbbbbb22");
+  await press("Revoke");
+  expect(control.revokeVideoSender).toHaveBeenCalledWith(drone);
+  expect(offered()).not.toContain("Ana · Yellow team · device bbbbbbbb");
 
-  vi.mocked(control.withdrawVideoSender).mockRejectedValueOnce(new Error("The hub is locked."));
-  await press("Take back from Ana · Yellow team");
+  const again = "Allow again for Ana · Yellow team · device bbbbbbbb";
+  vi.mocked(control.allowVideoSender).mockRejectedValueOnce(new Error("The hub is locked."));
+  await press(again);
   expect(panel()).toContain("The hub is locked.");
-  vi.mocked(control.videoSenders).mockResolvedValue([]);
-  await press("Take back from Ana · Yellow team");
-  expect(control.withdrawVideoSender).toHaveBeenLastCalledWith(ana);
-  expect(panel()).toContain("Nobody yet");
+  vi.mocked(control.revokedVideoSenders).mockResolvedValue([]);
+  await press(again);
+  expect(control.allowVideoSender).toHaveBeenLastCalledWith(drone);
+  expect(panel()).toContain("Nobody is revoked");
 });
 
 it("says how to keep out a phone whose video is removed", async () => {
