@@ -104,6 +104,13 @@
                 </label>
               </section>
 
+              <section class="focus-card">
+                <div class="focus-kicker">Appearance</div>
+                <div class="focus-title">Style</div>
+                <p class="focus-copy">{{ styleNote }}</p>
+                <BaseSelect v-model="appearanceStyle" label="Style on this device" :options="styleOptions" />
+              </section>
+
               <AuthorizationSettingCard />
 
               <section class="focus-card focus-card--hint">
@@ -207,15 +214,18 @@ import { RouterLink } from "vue-router";
 import AuthorizationSettingCard from "../components/AuthorizationSettingCard.vue";
 import BaseButton from "../components/BaseButton.vue";
 import BaseFormattedOutput from "../components/BaseFormattedOutput.vue";
+import BaseSelect from "../components/BaseSelect.vue";
 import ReticulumConfigEditor from "../components/ReticulumConfigEditor.vue";
 import { endpoints } from "../api/endpoints";
 import { get } from "../api/client";
+import { type AppearanceStyle, useAppearanceStore } from "../stores/appearance";
 import { useConfigStore } from "../stores/config";
 import { useMapSettingsStore } from "../stores/map-settings";
 import { useReticulumConfigStore } from "../stores/reticulum-config";
 import { useToastStore } from "../stores/toasts";
 import { serializeReticulumConfig } from "../utils/reticulum-config";
 
+const appearanceStore = useAppearanceStore();
 const configStore = useConfigStore();
 const mapSettingsStore = useMapSettingsStore();
 const reticulumConfigStore = useReticulumConfigStore();
@@ -229,6 +239,21 @@ const markerLabelsEnabled = computed({
   set: (value: boolean) => {
     mapSettingsStore.setShowMarkerLabels(value);
   }
+});
+const styleOptions: { label: string; value: AppearanceStyle }[] = [
+  { label: "Follow system", value: "system" },
+  { label: "Day", value: "day" },
+  { label: "Night", value: "night" }
+];
+const styleNotes: Record<AppearanceStyle, string> = {
+  system: "Day while your system is light, Night while it is dark.",
+  day: "Dark text on a light background, for sunlight.",
+  night: "Light text on a dark background."
+};
+const styleNote = computed(() => styleNotes[appearanceStore.style]);
+const appearanceStyle = computed({
+  get: () => appearanceStore.style,
+  set: (value: AppearanceStyle) => { appearanceStore.setStyle(value); }
 });
 const activeTabLabel = computed(() => {
   if (activeTab.value === "reticulum") {

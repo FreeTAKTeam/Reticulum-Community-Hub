@@ -1,0 +1,21 @@
+/* What postcss-day-mode.cjs cannot derive. R3AKT's brand green is only a tint behind dark text;
+   it gives buttons, whose cut corners clip their borders, a shape on a light panel. */
+@media (prefers-color-scheme: light) {
+  .cui-btn:not(.cui-btn--tab) {
+    background: rgb(146 203 121 / 0.45);
+  }
+
+  .cui-btn:not(.cui-btn--tab):hover:not(:disabled) {
+    background: rgb(146 203 121 / 0.8);
+  }
+
+  .cui-btn.cui-btn--danger,
+  .cui-btn.cui-tone-danger:not(.cui-btn--tab) {
+    background: rgb(139 17 17 / 0.14);
+  }
+
+  .cui-btn.cui-btn--danger:hover:not(:disabled),
+  .cui-btn.cui-tone-danger:not(.cui-btn--tab):hover:not(:disabled) {
+    background: rgb(139 17 17 / 0.26);
+  }
+}
