@@ -178,7 +178,7 @@
           :auto-scale="true"
           :min-scale="0.45"
           :max-scale="0.85"
-          background="radial-gradient(circle at center, rgba(6, 24, 32, 0.85), rgba(5, 14, 20, 0.98))"
+          background="var(--hud-clock-background)"
           padding="8px"
         />
       </div>

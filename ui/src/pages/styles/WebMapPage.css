@@ -896,3 +896,9 @@
 .webmap-stage :deep(.maplibregl-ctrl-attrib-button) {
   filter: invert(1) hue-rotate(180deg);
 }
+
+@media (prefers-color-scheme: light) {
+  .webmap-stage :deep(.maplibregl-ctrl-attrib-button) {
+    filter: none;
+  }
+}

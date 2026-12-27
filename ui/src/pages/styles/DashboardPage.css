@@ -10,6 +10,7 @@
   --hud-border-strong: rgba(56, 244, 255, 0.65);
   --hud-shadow: 0 0 25px rgba(56, 244, 255, 0.18);
   --hud-grid: rgba(56, 244, 255, 0.06);
+  --hud-clock-background: radial-gradient(circle at center, rgba(6, 24, 32, 0.85), rgba(5, 14, 20, 0.98));
   --hud-pad: clamp(6px, 1.2vh, 10px);
   --hud-gap: clamp(8px, 1.2vh, 14px);
   --hud-panel-pad: clamp(10px, 1.2vh, 14px);

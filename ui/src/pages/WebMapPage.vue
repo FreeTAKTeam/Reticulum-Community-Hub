@@ -590,6 +590,7 @@ import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 // MapLibre's own styles (attribution, controls); without them the attribution renders as raw text.
 import "maplibre-gl/dist/maplibre-gl.css";
 import defaultMapStyle from "../assets/map-style.json";
+import { keepOverlays, themeAddedLayers, themeStyle } from "../utils/map-day-mode";
 import type * as GeoJSON from "geojson";
 import type { DataDrivenPropertyValueSpecification, ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { get, put } from "../api/client";
@@ -600,6 +601,7 @@ import BaseFormattedOutput from "../components/BaseFormattedOutput.vue";
 import BaseInput from "../components/BaseInput.vue";
 import LoadingSkeleton from "../components/LoadingSkeleton.vue";
 import { WsClient } from "../api/ws";
+import { useAppearanceStore } from "../stores/appearance";
 import { useMapSettingsStore } from "../stores/map-settings";
 import { useNavStore } from "../stores/nav";
 import { useMarkersStore } from "../stores/markers";
@@ -744,8 +746,13 @@ const dragOffset = ref({ x: 0, y: 0 });
 const wsClient = ref<WsClient | null>(null);
 maplibregl.setWorkerUrl(mapWorkerUrl);
 const fiordStyleUrl = "https://tiles.openfreemap.org/styles/fiord";
-const mapStyle = import.meta.env.VITE_RCH_MAP_STYLE_URL?.trim() ||
-  import.meta.env.VITE_RTH_MAP_STYLE_URL?.trim() || fiordStyleUrl;
+const positronStyleUrl = "https://tiles.openfreemap.org/styles/positron";
+const customStyleUrl = import.meta.env.VITE_RCH_MAP_STYLE_URL?.trim() ||
+  import.meta.env.VITE_RTH_MAP_STYLE_URL?.trim();
+const appearanceStore = useAppearanceStore();
+// A configured basemap looks the same in both modes, so its overlays do too.
+const isMapDay = () => !customStyleUrl && appearanceStore.isDay;
+const mapStyleUrl = () => customStyleUrl || (isMapDay() ? positronStyleUrl : fiordStyleUrl);
 let usingFallbackStyle = false;
 const defaultMapView = { lat: 0, lon: 0, zoom: 1 };
 let pollerId: number | undefined;
@@ -2291,14 +2298,8 @@ const stopDrag = () => {
 
 const markerIconBase = import.meta.env.BASE_URL ?? "/";
 const markerIconRoot = markerIconBase.endsWith("/") ? markerIconBase : `${markerIconBase}/`;
-const resolveCssColor = (name: string, fallback: string) => {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return fallback;
-  }
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-};
-const MARKER_PRIMARY_COLOR = resolveCssColor("--cui-primary", "#00b4ff");
+// Map layers are written in their night colours; map-day-mode.ts holds the day ones.
+const MARKER_PRIMARY_COLOR = "#00b4ff";
 const MARKER_ICON_COLOR = MARKER_PRIMARY_COLOR;
 const MARKER_ICON_HALO_WIDTH = 1.2;
 const TELEMETRY_ICON_COLOR = MARKER_ICON_COLOR;
@@ -3339,6 +3340,16 @@ const handleMapLoaded = async (symbolsPromise: Promise<void>) => {
   mapInstance.value?.on("moveend", persistMapView);
 };
 
+const fallbackStyle = () => themeStyle(defaultMapStyle as maplibregl.StyleSpecification, isMapDay());
+
+const handleDayModeChange = () => {
+  if (customStyleUrl) { return; }
+  mapInstance.value?.setStyle(usingFallbackStyle ? fallbackStyle() : mapStyleUrl(), {
+    transformStyle: (previous, next) => keepOverlays(previous, next, isMapDay())
+  });
+};
+watch(() => appearanceStore.isDay, handleDayModeChange);
+
 onMounted(async () => {
   try {
   const symbolsPromise = loadMarkerSymbols();
@@ -3347,18 +3358,19 @@ onMounted(async () => {
     mapCoordinates.value = { lat: initialView.lat, lon: initialView.lon };
     mapInstance.value = new maplibregl.Map({
       container: mapContainer.value,
-      style: mapStyle,
+      style: mapStyleUrl(),
       center: [initialView.lon, initialView.lat],
       zoom: initialView.zoom
     });
+    themeAddedLayers(mapInstance.value, isMapDay);
     mapInstance.value.on("error", (event) => {
       if (disposed) { return; }
-      if (!mapReady.value && !usingFallbackStyle && mapStyle === fiordStyleUrl &&
-        event.error instanceof maplibregl.AJAXError && event.error.url === fiordStyleUrl) {
+      if (!mapReady.value && !usingFallbackStyle && !customStyleUrl &&
+        event.error instanceof maplibregl.AJAXError && event.error.url === mapStyleUrl()) {
         usingFallbackStyle = true;
-        console.warn("Fiord basemap unavailable; using the previous map style.", event.error);
-        toastStore.push("Fiord basemap unavailable; using the previous map style.", "warning");
-        mapInstance.value?.setStyle(defaultMapStyle as maplibregl.StyleSpecification, { diff: false });
+        console.warn("Online basemap unavailable; using the previous map style.", event.error);
+        toastStore.push("Online basemap unavailable; using the previous map style.", "warning");
+        mapInstance.value?.setStyle(fallbackStyle(), { diff: false });
       } else {
         console.error("Map error", event.error);
       }

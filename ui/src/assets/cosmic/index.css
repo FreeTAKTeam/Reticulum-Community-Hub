@@ -9,3 +9,6 @@
 
 /* Legacy compatibility during migration */
 @import "../cosmic.css";
+
+/* Last, over the generated day colours (postcss-day-mode.cjs) */
+@import "./day.css";

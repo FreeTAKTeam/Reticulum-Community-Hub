@@ -88,9 +88,9 @@
           <svg class="kill-orbit-svg" viewBox="0 0 420 420" role="img" aria-label="Clock-inspired deletion scanner">
             <defs>
               <linearGradient id="kill-scan-gradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#37f2ff" stop-opacity="0" />
-                <stop offset="60%" stop-color="#37f2ff" stop-opacity="0.85" />
-                <stop offset="100%" stop-color="#37f2ff" stop-opacity="0.15" />
+                <stop offset="0%" stop-color="var(--kill-cyan)" stop-opacity="0" />
+                <stop offset="60%" stop-color="var(--kill-cyan)" stop-opacity="0.85" />
+                <stop offset="100%" stop-color="var(--kill-cyan)" stop-opacity="0.15" />
               </linearGradient>
             </defs>
             <circle class="kill-ring kill-ring--outer" cx="210" cy="210" r="184" />

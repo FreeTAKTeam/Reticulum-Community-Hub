@@ -27,7 +27,7 @@
               cy="160"
               r="155"
               fill="none"
-              stroke="#00ffff"
+              stroke="hsl(var(--jarvis-cyan))"
               stroke-width="1"
               stroke-dasharray="10 20 5 15"
             />
@@ -42,7 +42,7 @@
             :y1="160 + 130 * Math.sin(((i - 1) * 6) * Math.PI / 180)"
             :x2="160 + ((i - 1) % 5 === 0 ? 120 : 125) * Math.cos(((i - 1) * 6) * Math.PI / 180)"
             :y2="160 + ((i - 1) % 5 === 0 ? 120 : 125) * Math.sin(((i - 1) * 6) * Math.PI / 180)"
-            stroke="#00ffff"
+            stroke="hsl(var(--jarvis-cyan))"
             :stroke-width="(i - 1) % 5 === 0 ? 2 : 1"
             :opacity="(i - 1) % 5 === 0 ? 0.8 : 0.4"
           />
@@ -50,7 +50,7 @@
 
         <svg width="320" height="320" class="reticulum-ring progress-ring">
           <circle
-            stroke="rgba(0, 255, 255, 0.2)"
+            stroke="hsl(var(--jarvis-cyan) / 0.2)"
             :stroke-width="strokeWidth"
             fill="transparent"
             :r="normalizedRadius"
@@ -58,7 +58,7 @@
             cy="160"
           />
           <circle
-            stroke="#00ffff"
+            stroke="hsl(var(--jarvis-cyan))"
             :stroke-width="strokeWidth"
             fill="transparent"
             :r="normalizedRadius"
@@ -83,9 +83,9 @@
           />
           <defs>
             <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#00ffff" stop-opacity="0" />
-              <stop offset="50%" stop-color="#00ffff" stop-opacity="1" />
-              <stop offset="100%" stop-color="#00ffff" stop-opacity="0" />
+              <stop offset="0%" stop-color="hsl(var(--jarvis-cyan))" stop-opacity="0" />
+              <stop offset="50%" stop-color="hsl(var(--jarvis-cyan))" stop-opacity="1" />
+              <stop offset="100%" stop-color="hsl(var(--jarvis-cyan))" stop-opacity="0" />
             </linearGradient>
           </defs>
         </svg>

@@ -32,12 +32,18 @@ npm run preview
 
 - `VITE_RCH_BASE_URL`: Optional base URL for the REST/WS endpoints. When unset, the UI uses the browser origin.
 - `VITE_RCH_WS_BASE_URL`: Optional explicit WebSocket base URL (defaults to the REST base URL with ws/wss).
-- `VITE_RCH_MAP_STYLE_URL`: Optional MapLibre style URL, set at build time. The default is [OpenFreeMap Fiord](https://tiles.openfreemap.org/styles/fiord). For disconnected use, point this to a locally hosted style whose tiles, sprites, and glyphs are also available locally. `VITE_RTH_MAP_STYLE_URL` remains supported as a legacy alias; `VITE_RCH_MAP_STYLE_URL` takes precedence.
+- `VITE_RCH_MAP_STYLE_URL`: Optional MapLibre style URL, set at build time. The default is [OpenFreeMap Fiord](https://tiles.openfreemap.org/styles/fiord), or [Positron](https://tiles.openfreemap.org/styles/positron) in day mode. A style set here is used in both modes. For disconnected use, point this to a locally hosted style whose tiles, sprites, and glyphs are also available locally. `VITE_RTH_MAP_STYLE_URL` remains supported as a legacy alias; `VITE_RCH_MAP_STYLE_URL` takes precedence.
 - `VITE_RCH_MOCK`: Set to `true` to enable mock REST/WS responses for offline UI development.
 
-If the default Fiord style request fails, the map warns the operator and falls back to the previous bundled style so operational overlays can initialize. That style still uses Internet-hosted map data and fonts; it is not an offline basemap.
+If the default style request fails, the map warns the operator and falls back to the previous bundled style so operational overlays can initialize. That style still uses Internet-hosted map data and fonts; it is not an offline basemap.
 
 For example, place an offline style and its resources under `ui/public/assets/offline-map/` and build with `VITE_RCH_MAP_STYLE_URL=/assets/offline-map/style.json npm run build`. The embedded server exposes `/assets/`; the style must reference tiles, sprites, and glyphs available from the same origin, HTTPS, or a loopback service permitted by the UI security policy.
+
+## Day Mode
+
+**Configure › Config › Style** offers Follow system (the default, which changes with the operating system's light/dark setting while the UI is open), Day and Night. The choice is kept in the browser, for that device only. Night is the Cosmic UI. Day is Dionysus' R3AKT light palette.
+
+Write CSS in the dark colours only: `postcss-day-mode.cjs` adds the light version of every rule at build time. To correct a colour it gets wrong, write a `@media (prefers-color-scheme: light)` rule, next to the original or in `src/assets/cosmic/day.css`; the build makes it follow the chosen style. Colours in templates, scripts and `@keyframes` are not converted, so use a CSS variable there. Map layer colours are in `src/utils/map-day-mode.ts`.
 
 ## Deployment Modes
 

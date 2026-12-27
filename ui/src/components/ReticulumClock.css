@@ -39,6 +39,18 @@
   color: hsl(var(--foreground));
 }
 
+@media (prefers-color-scheme: light) {
+  .reticulum-root {
+    --foreground: 110 53% 7%;
+    --muted-foreground: 106 17% 20%;
+    --primary: 111 55% 23%;
+    --border: 145 7% 49%;
+    --jarvis-cyan: 111 55% 23%;
+    --jarvis-teal: 111 55% 23%;
+    --jarvis-glow: 111 55% 23%;
+  }
+}
+
 .reticulum-root * {
   border-color: hsl(var(--border));
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
