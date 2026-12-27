@@ -251,7 +251,8 @@ defineExpose({ selected });
 
 .map-selection-bar {
   position: absolute;
-  top: 16px;
+  /* Above the coordinates; the top edge belongs to the map toolbar. */
+  bottom: 84px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
