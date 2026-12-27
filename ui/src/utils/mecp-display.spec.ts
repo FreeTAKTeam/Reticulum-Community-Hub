@@ -36,6 +36,28 @@ describe("normalizeMecpDisplay", () => {
     });
   });
 
+  it("shows private-use codes with the app that defines them", () => {
+    expect(
+      normalizeMecpDisplay({
+        valid: true,
+        raw: "MECP/2/U04 rem",
+        severity_label: "Safety",
+        severity_status: "green",
+        category_label: "Private Use",
+        code_details: [{ code: "U04", label: "U04", known: false }],
+        extras: { app_designator: "rem" },
+        details: "rem",
+        warnings: []
+      })
+    ).toMatchObject({ categoryLabel: "Private Use", codeLabels: ["U04"], extraLabels: ["App rem"], warnings: [] });
+    expect(normalizeMecpDisplay(undefined, "MECP/2/U04 rem")).toMatchObject({
+      severityLabel: "Safety",
+      categoryLabel: "Private Use",
+      codeLabels: ["U04"],
+      warnings: []
+    });
+  });
+
   it("ignores invalid or absent decoded MECP metadata", () => {
     expect(normalizeMecpDisplay(null)).toBeNull();
     expect(normalizeMecpDisplay({ valid: false })).toBeNull();

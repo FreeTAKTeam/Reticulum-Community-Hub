@@ -148,7 +148,7 @@
                   </div>
                   <div class="mecp-decoder-cell">
                     <span>Event</span>
-                    <strong>{{ entry.mecp.codeLabels[0] || "MECP Event" }}</strong>
+                    <strong>{{ entry.mecp.codeLabels.join(", ") || "MECP Event" }}</strong>
                   </div>
                   <div class="mecp-decoder-cell">
                     <span>Details</span>

@@ -123,6 +123,7 @@ export function presentMapEvent(item: unknown): MapEventView | null {
     : [];
   const extras = valid ? readObject(mecp?.extras) : null;
   const extraLabels: string[] = [];
+  if (readText(extras?.app_designator)) extraLabels.push(`App ${readText(extras?.app_designator)}`);
   if (typeof extras?.pax === "number") extraLabels.push(`${extras.pax} pax`);
   if (typeof extras?.eta_minutes === "number") extraLabels.push(`ETA ${extras.eta_minutes} min`);
   if (readText(extras?.language)) extraLabels.push(`Language ${readText(extras?.language)}`);
