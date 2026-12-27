@@ -45,7 +45,8 @@ const categoryLabels: Record<string, string> = {
   L: "Life / Leisure",
   X: "Threat / Security",
   H: "Have / Offer Resources",
-  B: "Beacon"
+  B: "Beacon",
+  U: "Private Use"
 };
 
 const eventLabels: Record<string, string> = {
@@ -116,7 +117,10 @@ function normalizeMecpContentFallback(input: unknown): MecpDisplay | null {
   const codeLabels = codes.map((code) => {
     const label = eventLabels[code];
     if (!label) {
-      warnings.push(`Unknown MECP event code "${code}".`);
+      // Private-use codes have no shared meaning, so a missing label is expected.
+      if (!code.startsWith("U")) {
+        warnings.push(`Unknown MECP event code "${code}".`);
+      }
       return code;
     }
     return `${code} ${label}`;
@@ -157,8 +161,12 @@ export function normalizeMecpDisplay(input: unknown, fallbackContent?: unknown):
 
   const extras = readObject(raw.extras);
   const extraLabels: string[] = [];
+  const app = readString(extras?.app_designator);
   const pax = readNumber(extras?.pax);
   const eta = readNumber(extras?.eta_minutes);
+  if (app) {
+    extraLabels.push(`App ${app}`);
+  }
   if (pax !== null) {
     extraLabels.push(`${pax} pax`);
   }

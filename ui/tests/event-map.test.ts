@@ -77,6 +77,22 @@ describe("event map features", () => {
     });
   });
 
+  it("presents a private-use event with its severity and the app that defines it", () => {
+    const entry = {
+      entry_uid: "u04", content: "MECP/0/U04 rem 45.4,-63.6",
+      mecp: {
+        valid: true, severity: 0, category: "U", category_label: "Private Use", raw: "MECP/0/U04 rem 45.4,-63.6",
+        code_details: [{ code: "U04", label: "U04", known: false }],
+        extras: { app_designator: "rem", coordinates: { latitude: 45.4, longitude: -63.6 } },
+        warnings: []
+      }
+    };
+    expect(eventFeatures([entry]).features[0].properties?.icon).toBe("rch-event-note-mayday");
+    expect(presentMapEvent(entry)).toMatchObject({
+      categoryLabel: "Private Use", severity: { key: "mayday" }, headline: "U04", extras: ["App rem"], warnings: []
+    });
+  });
+
   it("presents a plain log entry with its own position, and skips entries without one", () => {
     expect(presentMapEvent({ entry_uid: "b", content: "Bridge out.", latitude: 45.4, longitude: -63.6, mecp: null, keywords: ["bridge"] }))
       .toMatchObject({ categoryLabel: "Log entry", severity: null, headline: "Bridge out.", rawCode: "", locationSource: "Position sent with the event" });

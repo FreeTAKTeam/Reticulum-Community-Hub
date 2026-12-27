@@ -13,6 +13,8 @@ pub struct MecpCoordinates {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MecpDecodedExtras {
+    /// App that defines the message's private-use `U` codes, when it names itself.
+    pub app_designator: Option<String>,
     pub callsign: Option<String>,
     pub eta_minutes: Option<u16>,
     pub language: Option<String>,
@@ -59,6 +61,7 @@ pub fn mecp_category_label(category: &str) -> &str {
         "X" => "Threat / Security",
         "H" => "Have / Offer Resources",
         "B" => "Beacon",
+        "U" => "Private Use",
         _ => "MECP",
     }
 }
@@ -103,6 +106,11 @@ pub fn mecp_event_label(code: &str) -> Option<&'static str> {
         "M13" => "Poisoning / toxic exposure",
         "M14" => "Persons located alive",
         "M15" => "Area searched, no victims found",
+        "M16" => "Medical supply drop needed",
+        "M17" => "Heat stroke",
+        "M18" => "Stroke",
+        "M19" => "Head trauma",
+        "M20" => "Medical evacuation needed",
         "T01" => "Road blocked",
         "T02" => "Bridge out",
         "T03" => "Building collapsed",
@@ -120,18 +128,24 @@ pub fn mecp_event_label(code: &str) -> Option<&'static str> {
         "T15" => "Chemical spill / HAZMAT",
         "T16" => "Vehicle accident",
         "T17" => "Vehicle fire",
+        "T18" => "Railroad track damage / derailment",
+        "T19" => "Dam damaged / collapsed",
+        "T20" => "Power line / tower down",
         "W01" => "Storm approaching",
         "W02" => "Visibility zero",
         "W03" => "Extreme cold",
         "W04" => "Extreme heat",
         "W05" => "Air quality danger",
         "W06" => "Tsunami / tidal surge warning",
+        "W07" => "Tornado",
+        "W08" => "Tropical cyclone / hurricane",
         "S01" => "Need water",
         "S02" => "Need food",
         "S03" => "Need medication",
         "S04" => "Need battery / power",
         "S05" => "Need fuel",
         "S06" => "Need tools / equipment",
+        "S07" => "Need shelter / space for [N]pax",
         "P01" => "Stranded / stuck",
         "P02" => "Evacuating toward",
         "P03" => "Sheltering in place",
@@ -147,6 +161,9 @@ pub fn mecp_event_label(code: &str) -> Option<&'static str> {
         "C06" => "What is status",
         "C07" => "Can you reach",
         "C08" => "Rendezvous at",
+        "C09" => "Send police",
+        "C10" => "Send firefighters",
+        "C11" => "Send ambulance",
         "R01" => "Acknowledged",
         "R02" => "Help coming",
         "R03" => "ETA [minutes]",
@@ -154,10 +171,14 @@ pub fn mecp_event_label(code: &str) -> Option<&'static str> {
         "R05" => "Redirecting to",
         "R06" => "Stand by",
         "R07" => "Situation resolved / all clear",
+        "R08" => "Police coming",
+        "R09" => "Firefighters coming",
+        "R10" => "Ambulance coming",
         "D01" => "This is a drill",
         "D02" => "This is a test",
         "D03" => "End of drill",
         "D04" => "Ignore previous - sent in error",
+        "D05" => "End of test",
         "L01" => "Beer / drinks",
         "L02" => "Coffee",
         "L03" => "Food ready",
@@ -200,14 +221,6 @@ pub fn mecp_event_label(code: &str) -> Option<&'static str> {
     })
 }
 
-#[must_use]
-pub fn is_mecp_category_code(value: &str) -> bool {
-    matches!(
-        value,
-        "M" | "T" | "W" | "S" | "P" | "C" | "R" | "D" | "L" | "X" | "H" | "B"
-    )
-}
-
 fn invalid_mecp_message(raw: &str, warnings: Vec<String>) -> DecodedMecpMessage {
     DecodedMecpMessage {
         valid: false,
@@ -229,6 +242,15 @@ fn is_mecp_code(token: &str) -> bool {
         && bytes[0].is_ascii_uppercase()
         && bytes[1].is_ascii_digit()
         && bytes[2].is_ascii_digit()
+}
+
+/// MECP v1.6.0 app designator: `[a-z][a-z0-9-]{0,31}`.
+fn is_app_designator(token: &str) -> bool {
+    token.len() <= 32
+        && token.starts_with(|first: char| first.is_ascii_lowercase())
+        && token
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 fn parse_token_u16_prefix(token: &str, suffix: &str) -> Option<u16> {
@@ -289,14 +311,9 @@ pub fn decode_mecp_message(input: &str) -> Result<DecodedMecpMessage, RchProfile
     let mut warnings = Vec::new();
     for code in &codes {
         let category = code[0..1].to_string();
-        if !is_mecp_category_code(&category) {
-            return Ok(invalid_mecp_message(
-                raw,
-                vec![format!("Invalid MECP category \"{category}\".")],
-            ));
-        }
         let label = mecp_event_label(code);
-        if label.is_none() {
+        // Private-use codes have no shared meaning, so a missing label is expected.
+        if label.is_none() && category != "U" {
             warnings.push(format!("Unknown MECP event code \"{code}\"."));
         }
         code_details.push(DecodedMecpCode {
@@ -308,6 +325,12 @@ pub fn decode_mecp_message(input: &str) -> Result<DecodedMecpMessage, RchProfile
     }
 
     let mut extras = MecpDecodedExtras::default();
+    if codes.iter().any(|code| code.starts_with('U')) {
+        extras.app_designator = tokens
+            .get(details_start)
+            .filter(|token| is_app_designator(token))
+            .map(ToString::to_string);
+    }
     let mut eta_consumed = false;
     for token in &tokens[details_start..] {
         if let Some(value) = token.strip_prefix('~').filter(|value| !value.is_empty()) {

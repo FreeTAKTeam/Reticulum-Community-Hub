@@ -30,8 +30,7 @@ pub use commands::{
 pub use fields::{FIELD_COMMANDS, FIELD_EVENT, FIELD_GROUP, FIELD_IMAGE, FIELD_RESULTS};
 pub use mecp::{
     DecodedMecpCode, DecodedMecpMessage, MecpCoordinates, MecpDecodedExtras, decode_mecp_message,
-    is_mecp_category_code, mecp_category_label, mecp_event_label, mecp_severity_label,
-    mecp_severity_status,
+    mecp_category_label, mecp_event_label, mecp_severity_label, mecp_severity_status,
 };
 
 #[derive(Debug, Error)]

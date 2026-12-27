@@ -70,18 +70,10 @@ const KNOWN_FAILURES: &[&str] = &[
     "Duration: a space between the number and the unit is accepted",
     "Duration: a period after a letter still separates a value",
     "Message: a lowercase first code is not a code, so the message has no codes and is invalid",
-    "Message: an unknown but well-formed code is still a valid message",
     "Message: a lowercase code ends the code section, so a lowercase r03 does not enable duration",
     "Message: an embedded LF is invalid",
     "Message: an embedded line separator (U+2028) is invalid",
     "Message: an embedded form feed is invalid",
-    "App designator: first freetext token when a U code is present",
-    "App designator: still decoded alongside a shared code",
-    "App designator: hyphenated designator",
-    "App designator: U code with no freetext has no designator",
-    "App designator: a leading reference is not a designator, and a later word is not taken",
-    "App designator: uppercase first token is not a designator",
-    "App designator: a bare digit after R03+U is not a designator",
 ];
 
 /// The decode of `input` in the suite's shape: `null` if it is not an MECP message, and absent
@@ -93,6 +85,7 @@ fn decode_case(input: &str) -> Value {
     }
     let extras = decoded.extras;
     let conventions = [
+        ("appDesignator", extras.app_designator.map(Value::from)),
         (
             "gps",
             extras

@@ -286,6 +286,19 @@ fn mecp_message_decodes_structured_event_codes_and_extras() {
 }
 
 #[test]
+fn mecp_message_keeps_shared_codes_next_to_private_use_codes() {
+    let decoded = decode_mecp_message("MECP/1/M01 U04 rem needs help").expect("MECP event");
+
+    assert!(decoded.valid);
+    assert_eq!(decoded.severity, Some(1));
+    assert_eq!(decoded.category.as_deref(), Some("M"));
+    assert_eq!(decoded.codes, vec!["M01".to_string(), "U04".to_string()]);
+    assert_eq!(decoded.extras.app_designator.as_deref(), Some("rem"));
+    assert!(decoded.warnings.is_empty());
+    assert_eq!(mecp_category_label("U"), "Private Use");
+}
+
+#[test]
 fn mecp_message_rejects_non_mecp_and_missing_codes() {
     let plain = decode_mecp_message("Bridge closed near rally point").expect("plain text");
     assert!(!plain.valid);
