@@ -24,6 +24,7 @@ fn scrub_dynamic(value: &mut Value) {
         Value::Object(fields) => {
             for key in [
                 "updated_at",
+                "updated_at_ms",
                 "created_at",
                 "accepted_at",
                 "timestamp",
