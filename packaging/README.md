@@ -35,15 +35,15 @@ release body. This builds the full Linux AMD64 archive, Debian installer and
 their checksums, with the pinned daemon, UI, and TAK service; desktop and other
 platform jobs are skipped. Published releases own asset builds; pushing a tag
 alone no longer starts a duplicate package build. Normal releases retain the
-full matrix. Versioned releases such as `v3.0.0-rc.5` produce
-`rch-server_3.0.0.rc.5-1_amd64.deb`; a manual branch label without a
+full matrix. Versioned releases such as `v3.0.0-rc.6` produce
+`rch-server_3.0.0.rc.6-1_amd64.deb`; a manual branch label without a
 release version produces only the archive.
 
 The release workflow owns all five server packages and both desktop packages.
 Its attachment steps upload missing assets and preserve assets already present
 by filename or label, including verified files staged on the draft. They do not
 edit release metadata or overwrite files.
-The [`v3.0.0-rc.5` candidate](../docs/release-notes-v3.0.0-rc.5.md) targets
+The [`v3.0.0-rc.6` candidate](../docs/release-notes-v3.0.0-rc.6.md) targets
 the full server and desktop matrix. Earlier notes are kept under [`docs/`](../docs/).
 
 Local desktop builds normally compile `reticulumd` from the sibling
@@ -83,12 +83,12 @@ historical package records.
 
 ## Debian AMD64 installation
 
-Download `rch-server_3.0.0.rc.5-1_amd64.deb` and its `.sha256` file from
+Download `rch-server_3.0.0.rc.6-1_amd64.deb` and its `.sha256` file from
 the same release into one directory. Verify before installing:
 
 ```bash
-sha256sum -c rch-server_3.0.0.rc.5-1_amd64.deb.sha256
-sudo apt install ./rch-server_3.0.0.rc.5-1_amd64.deb
+sha256sum -c rch-server_3.0.0.rc.6-1_amd64.deb.sha256
+sudo apt install ./rch-server_3.0.0.rc.6-1_amd64.deb
 ```
 
 The package installs binaries, UI and the release manifest under `/opt/rch`.
