@@ -251,7 +251,7 @@ fn python_mission_sync_single_event_fixture_decodes() {
 #[test]
 fn mecp_message_decodes_structured_event_codes_and_extras() {
     let decoded = decode_mecp_message(
-        "MECP/1/R03 T99 4pax 45.5017,-73.5673 #A1 15 @en @0930 ~EAGLE-1 north gate",
+        "MECP/1/R03 T99 4pax 45.5017,-73.5673 #A1 15min @en @0930 ~EAGLE/1 north gate",
     )
     .expect("MECP event");
 
@@ -261,16 +261,16 @@ fn mecp_message_decodes_structured_event_codes_and_extras() {
     assert_eq!(decoded.codes, vec!["R03".to_string(), "T99".to_string()]);
     assert_eq!(
         decoded.details,
-        "4pax 45.5017,-73.5673 #A1 15 @en @0930 ~EAGLE-1 north gate"
+        "4pax 45.5017,-73.5673 #A1 15min @en @0930 ~EAGLE/1 north gate"
     );
-    assert_eq!(decoded.code_details[0].label, "ETA [minutes]");
+    assert_eq!(decoded.code_details[0].label, "ETA [time]");
     assert!(!decoded.code_details[1].known);
     assert_eq!(decoded.extras.pax, Some(4));
     assert_eq!(decoded.extras.eta_minutes, Some(15));
     assert_eq!(decoded.extras.language.as_deref(), Some("en"));
-    assert_eq!(decoded.extras.references, vec!["#A1".to_string()]);
+    assert_eq!(decoded.extras.references, vec!["#a1".to_string()]);
     assert_eq!(decoded.extras.timestamp.as_deref(), Some("0930"));
-    assert_eq!(decoded.extras.callsign.as_deref(), Some("EAGLE-1"));
+    assert_eq!(decoded.extras.callsign.as_deref(), Some("EAGLE/1"));
     assert_eq!(
         decoded.extras.coordinates,
         Some(MecpCoordinates {
@@ -299,6 +299,48 @@ fn mecp_message_keeps_shared_codes_next_to_private_use_codes() {
 }
 
 #[test]
+fn mecp_message_reads_values_as_the_shared_decoder_does() {
+    let decoded = decode_mecp_message("MECP/1/R03 (4pax) @9999 @630 2h #hut, #lake").expect("MECP");
+
+    assert_eq!(decoded.extras.pax, Some(4));
+    assert_eq!(decoded.extras.timestamp.as_deref(), Some("0630"));
+    assert_eq!(decoded.extras.eta_minutes, Some(120));
+    assert_eq!(decoded.extras.references, vec!["#hut".to_string()]);
+    assert_eq!(decoded.details, "(4pax) @9999 @630 2h #hut, #lake");
+    assert!(decoded.warnings.is_empty());
+}
+
+#[test]
+fn mecp_message_typed_on_several_lines_keeps_its_severity_with_a_warning() {
+    for input in [
+        "MECP/0/M01 trapped\nhelp",
+        "MECP/0/ M01 trapped\r\n\r\nhelp",
+    ] {
+        let decoded = decode_mecp_message(input).expect("MECP");
+
+        assert!(decoded.valid, "{input:?}");
+        assert_eq!(decoded.severity, Some(0));
+        assert_eq!(decoded.codes, vec!["M01".to_string()]);
+        assert_eq!(decoded.details, "trapped help");
+        assert_eq!(
+            decoded.warnings,
+            vec!["Not valid MECP: it has extra spaces or a line break.".to_string()]
+        );
+    }
+}
+
+#[test]
+fn mecp_message_warns_about_a_position_that_is_out_of_range() {
+    let decoded = decode_mecp_message("MECP/2/P05 91.0,0.0").expect("MECP");
+
+    assert!(decoded.extras.coordinates.is_none());
+    assert_eq!(
+        decoded.warnings,
+        vec!["Coordinates outside valid range: \"91.0,0.0\".".to_string()]
+    );
+}
+
+#[test]
 fn mecp_message_rejects_non_mecp_and_missing_codes() {
     let plain = decode_mecp_message("Bridge closed near rally point").expect("plain text");
     assert!(!plain.valid);
@@ -310,7 +352,7 @@ fn mecp_message_rejects_non_mecp_and_missing_codes() {
     assert!(
         missing_code
             .warnings
-            .contains(&"MECP message does not contain an event code.".to_string())
+            .contains(&"Not an MECP message: the severity or the event code is wrong.".to_string())
     );
 }
 
