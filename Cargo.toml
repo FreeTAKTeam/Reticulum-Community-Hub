@@ -29,8 +29,8 @@ r3akt-identity = { path = "crates/r3akt-identity" }
 r3akt-library-core = { path = "crates/r3akt-library-core" }
 r3akt-map-core = { path = "crates/r3akt-map-core" }
 r3akt-protocol = { path = "crates/r3akt-protocol" }
-# The MECP decoder and encoder, shared with REM. It runs the official MECP conformance suite there.
-mecp = { git = "https://github.com/FreeTAKTeam/reticulum_mobile_emergency_management.git", rev = "6e67bbdd2c01f8e912042dae417422ea86503274" }
+# MECP decoder and encoder, shared with REM. The official conformance suite runs in R3AKT.
+mecp = { git = "https://github.com/FreeTAKTeam/R3AKT.git", rev = "4789a60da5abdc0ae7ab50c40ccf262e5838a44e" }
 r3akt-shared-mesh-delivery = { package = "r3akt-mesh-delivery", git = "https://github.com/FreeTAKTeam/R3AKTClient.git", rev = "e705533f8549f8556b1939da4731f233ea2e1b89" }
 r3akt-profile-rch = { path = "crates/r3akt-profile-rch" }
 r3akt-rch-bridge = { path = "crates/r3akt-rch-bridge" }
