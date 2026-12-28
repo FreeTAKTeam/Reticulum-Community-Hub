@@ -17,9 +17,9 @@ Debian package include the UI, RCH server, TAK service, and matching ZeroMQ
 `reticulumd`. Desktop packages include the same service sidecars. The TAK
 service is not started automatically by the desktop shell.
 
-The SDK and daemon use Fabric (formerly LXMF-rs) 0.21.0 at the v0.21.0 tag
-commit `63bb68eb7ce9ceff42873f16c026a32b4b2a8ca6`. This is the same
-Fabric as RC5. See the [runtime baseline](../config/lxmf-runtime-baseline.json).
+The SDK and daemon use Fabric (formerly LXMF-rs) 0.22.0 at the v0.22.0 tag
+commit `b13e5407b085b6cbb913180f15bce6f376332ea0`. See the
+[runtime baseline](../config/lxmf-runtime-baseline.json).
 
 ## Changes since RC5
 
@@ -56,6 +56,15 @@ Fabric as RC5. See the [runtime baseline](../config/lxmf-runtime-baseline.json).
 - The decoder runs against the MECP v1.6.0 conformance suite. 66 of its 162
   cases still differ and are listed in the test (#439, #443).
 
+**Fabric 0.22.0**
+
+- A message that was refused because the recipient's connection had just dropped
+  is sent again when the recipient reconnects. Before, it could stay stuck.
+- A hub that uses its own propagation node no longer refuses its own messages
+  with `invalid propagation stamp`.
+- See the
+  [Fabric 0.22.0 notes](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.22.0).
+
 ## Included capabilities
 
 RCH provides LXMF messaging and topics, durable history and delivery recovery,
@@ -84,6 +93,10 @@ Behaviour that changes on upgrade:
   still applies.
 - The web interface follows the light or dark setting of the operating system.
   Choose Night to keep the look of RC5.
+- The daemon's propagation node asks for no proof of work unless `stamp_cost` is
+  set in `[propagation_node]` of its configuration, so any sender can store
+  messages there. Its storage limits still apply. Set `stamp_cost = 22.5` to keep
+  the cost of RC5.
 - From RC5 there is no database migration. From RC4 or older, the first start
   migrates the database to schema 12; read the
   [RC5 upgrade notes](release-notes-v3.0.0-rc.5.md#upgrade-and-qualification)
