@@ -3,7 +3,7 @@
 The Rust packaging line now has two release package shapes:
 
 - Server package: deployable `r3akt-rch-server` binary, `r3akt-tak-service`
-  binary, checksum-recorded Fabric `0.21.0` `reticulumd` binary with ZeroMQ
+  binary, checksum-recorded Fabric `0.22.0` `reticulumd` binary with ZeroMQ
   support, mandatory ZeroMQ southbound configuration, shared UI bundle, service
   helper files, config templates, and checksums. Current release CI builds
   Windows x64, macOS x64, macOS arm64, Linux AMD64, and Linux Raspberry Pi 64
@@ -35,22 +35,22 @@ release body. This builds the full Linux AMD64 archive, Debian installer and
 their checksums, with the pinned daemon, UI, and TAK service; desktop and other
 platform jobs are skipped. Published releases own asset builds; pushing a tag
 alone no longer starts a duplicate package build. Normal releases retain the
-full matrix. Versioned releases such as `v3.0.0-rc.5` produce
-`rch-server_3.0.0.rc.5-1_amd64.deb`; a manual branch label without a
+full matrix. Versioned releases such as `v3.0.0-rc.6` produce
+`rch-server_3.0.0.rc.6-1_amd64.deb`; a manual branch label without a
 release version produces only the archive.
 
 The release workflow owns all five server packages and both desktop packages.
 Its attachment steps upload missing assets and preserve assets already present
 by filename or label, including verified files staged on the draft. They do not
 edit release metadata or overwrite files.
-The [`v3.0.0-rc.5` candidate](../docs/release-notes-v3.0.0-rc.5.md) targets
+The [`v3.0.0-rc.6` candidate](../docs/release-notes-v3.0.0-rc.6.md) targets
 the full server and desktop matrix. Earlier notes are kept under [`docs/`](../docs/).
 
 Local desktop builds normally compile `reticulumd` from the sibling
 `LXMF-rs` checkout. Set `RCH_RETICULUMD_BINARY` to an absolute, validated
 binary from the matching Fabric source when that checkout is intentionally
 dirty. Hosted packages use the pinned source commit
-`63bb68eb7ce9ceff42873f16c026a32b4b2a8ca6` for SDK 0.21.0. The Rust library
+`4e4789f8450d2ecb210d7a3d956156f3abbb8638` for SDK 0.22.0. The Rust library
 dependencies resolve that immutable revision without requiring a sibling
 checkout; a local daemon build still uses the documented sibling layout.
 
@@ -77,18 +77,18 @@ Pull request quality control is handled by
 `.github/workflows/rust-pr-quality.yml`. It runs Rust 1.99.1 formatting, clippy,
 locked workspace tests, release builds for the server and TAK service, and
 `cargo audit`; the workspace minimum Rust version is 1.89 for the paired LXMF
-0.21.0 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
+0.22.0 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
 by `config/lxmf-runtime-baseline.json`; published preview details above remain
 historical package records.
 
 ## Debian AMD64 installation
 
-Download `rch-server_3.0.0.rc.5-1_amd64.deb` and its `.sha256` file from
+Download `rch-server_3.0.0.rc.6-1_amd64.deb` and its `.sha256` file from
 the same release into one directory. Verify before installing:
 
 ```bash
-sha256sum -c rch-server_3.0.0.rc.5-1_amd64.deb.sha256
-sudo apt install ./rch-server_3.0.0.rc.5-1_amd64.deb
+sha256sum -c rch-server_3.0.0.rc.6-1_amd64.deb.sha256
+sudo apt install ./rch-server_3.0.0.rc.6-1_amd64.deb
 ```
 
 The package installs binaries, UI and the release manifest under `/opt/rch`.

@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  LXMF_REF: 63bb68eb7ce9ceff42873f16c026a32b4b2a8ca6
+  LXMF_REF: 4e4789f8450d2ecb210d7a3d956156f3abbb8638
 
 jobs:
   rust:
