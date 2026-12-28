@@ -1834,6 +1834,7 @@ impl RchSqliteStore {
         &mut self,
         excluded_peer_destination: Option<&str>,
     ) -> Result<(), RchCoreError> {
+        self.prune_picture_marker_telemetry()?;
         let transaction = self.connection.transaction()?;
         if let Some(destination) = excluded_peer_destination {
             transaction.execute(
