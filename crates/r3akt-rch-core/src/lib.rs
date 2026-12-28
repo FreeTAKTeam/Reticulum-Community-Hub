@@ -14325,7 +14325,7 @@ mod tests {
             "mission.registry.log_entry.upsert",
             json!({
                 "entry_uid": "mecp-log",
-                "content": "MECP/1/R03 T99 4pax 45.5017,-73.5673 #A1 15 @en @0930 ~EAGLE-1 north gate",
+                "content": "MECP/1/R03 T99 4pax 45.5017,-73.5673 #A1 15min @en @0930 ~EAGLE/1 north gate",
             }),
         ));
         let result = &log_upsert[1].results_field().expect("result")["result"];
@@ -14335,7 +14335,7 @@ mod tests {
         assert_eq!(result["mecp"]["severity"], 1);
         assert_eq!(result["mecp"]["category"], "R");
         assert_eq!(result["mecp"]["category_label"], "Response");
-        assert_eq!(result["mecp"]["code_details"][0]["label"], "ETA [minutes]");
+        assert_eq!(result["mecp"]["code_details"][0]["label"], "ETA [time]");
         assert_eq!(result["mecp"]["extras"]["eta_minutes"], 15);
         assert_eq!(result["mecp"]["extras"]["pax"], 4);
         assert_eq!(
@@ -14358,7 +14358,7 @@ mod tests {
         );
         assert_eq!(
             core.mission_changes()[0].delta["logs"][0]["mecp"]["extras"]["references"][0],
-            "#A1"
+            "#a1"
         );
     }
 
