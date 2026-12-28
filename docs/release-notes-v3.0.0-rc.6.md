@@ -18,7 +18,7 @@ Debian package include the UI, RCH server, TAK service, and matching ZeroMQ
 service is not started automatically by the desktop shell.
 
 The SDK and daemon use Fabric (formerly LXMF-rs) 0.22.0 at the v0.22.0 tag
-commit `b13e5407b085b6cbb913180f15bce6f376332ea0`. See the
+commit `4e4789f8450d2ecb210d7a3d956156f3abbb8638`. See the
 [runtime baseline](../config/lxmf-runtime-baseline.json).
 
 ## Changes since RC5

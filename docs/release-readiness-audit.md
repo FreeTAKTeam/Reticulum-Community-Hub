@@ -16,7 +16,7 @@ The [preview.10 report](stabilization-v3.0.0-preview.10.md) records the earlier 
 ## v3.0.0-rc.6 full-platform candidate
 
 RC6 moves the SDK and daemon to Fabric 0.22.0 at
-`b13e5407b085b6cbb913180f15bce6f376332ea0`; RC5 had shipped Fabric 0.21.0
+`4e4789f8450d2ecb210d7a3d956156f3abbb8638`; RC5 had shipped Fabric 0.21.0
 at `63bb68eb7ce9ceff42873f16c026a32b4b2a8ca6`. See [the RC6 notes](release-notes-v3.0.0-rc.6.md).
 The package matrix and qualification limits are unchanged from RC5.
 

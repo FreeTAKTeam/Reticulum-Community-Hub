@@ -63,7 +63,7 @@ The [v3.0.0-rc.6 release candidate](docs/release-notes-v3.0.0-rc.6.md) targets
 server packages for Windows x64, macOS x64 and arm64, Linux AMD64, and Linux
 Raspberry Pi 64, plus Windows x64 and Linux x64 desktop packages. It pairs the
 Fabric (formerly LXMF-rs) 0.22.0 SDK and daemon with immutable source revision
-`b13e5407b085b6cbb913180f15bce6f376332ea0`, the v0.22.0 tag. Release notes are also attached to the
+`4e4789f8450d2ecb210d7a3d956156f3abbb8638`, the v0.22.0 tag. Release notes are also attached to the
 [GitHub release](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases);
 older notes are kept under [`docs/`](docs/).
 Install the server and daemon from the same package or pinned revision. The

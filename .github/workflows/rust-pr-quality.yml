@@ -16,7 +16,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  LXMF_REF: b13e5407b085b6cbb913180f15bce6f376332ea0
+  LXMF_REF: 4e4789f8450d2ecb210d7a3d956156f3abbb8638
 
 jobs:
   msrv-docs:

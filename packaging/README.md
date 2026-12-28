@@ -50,7 +50,7 @@ Local desktop builds normally compile `reticulumd` from the sibling
 `LXMF-rs` checkout. Set `RCH_RETICULUMD_BINARY` to an absolute, validated
 binary from the matching Fabric source when that checkout is intentionally
 dirty. Hosted packages use the pinned source commit
-`b13e5407b085b6cbb913180f15bce6f376332ea0` for SDK 0.22.0. The Rust library
+`4e4789f8450d2ecb210d7a3d956156f3abbb8638` for SDK 0.22.0. The Rust library
 dependencies resolve that immutable revision without requiring a sibling
 checkout; a local daemon build still uses the documented sibling layout.
 
