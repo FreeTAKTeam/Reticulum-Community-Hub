@@ -27,7 +27,7 @@ Unchanged checked packets retain original bytes. Collector snapshots materialize
 
 Both methods require the configured northbound API credential and SQLite persistence.
 
-`GET /Sensors` returns `{items, observedAtMs, ttlMs}`. Items contain `originId`, `writerId`, `originKind`, `label`, nullable `position`, and sorted sensors with `state`, optional `manifest`, optional `sourceExpiresAtMs` and native `display` flags/GeoJSON. RCH's `sensor_telemetry_ttl_ms` setting defaults to 300,000 ms and is clamped to 1,000–86,400,000 ms. Missing, stale or unsynchronized moving fixes suppress precise sectors; pose/fix skew is limited to two seconds. Near-nadir samples do not draw a misleading direction. Sectors are planar display extents, without terrain intersection.
+`GET /Sensors` returns `{items, observedAtMs, ttlMs}`. Items contain `originId`, `writerId`, `originKind`, `label`, nullable `position`, and sorted sensors with `state`, optional `manifest`, optional `sourceExpiresAtMs` and native `display` flags/GeoJSON. `teamOnly` is true for the origin of a picture marker, which only its team may see. RCH's `sensor_telemetry_ttl_ms` setting defaults to 300,000 ms and is clamped to 1,000–86,400,000 ms. Missing, stale or unsynchronized moving fixes suppress precise sectors; pose/fix skew is limited to two seconds. Near-nadir samples do not draw a misleading direction. Sectors are planar display extents, without terrain intersection.
 
 The shared crate also offers an explicit flat-ground camera-point estimate;
 its calibration, uncertainty and refusal contract is documented in the
@@ -59,7 +59,7 @@ The existing TAK connector resolves durable CoT UID-to-canonical-marker associat
 
 `detail.__video` is parsed separately as an **unapproved endpoint candidate**. Invalid/credential-bearing candidates are diagnosed without dropping valid geometry. The bridge does not insert candidates into network-shared manifests or automatically play streams. Video export remains optional and is omitted.
 
-Stock ATAK receives one sensor per parent: the connector selects the first sensor in native sorted ID order. It exports only current, synchronized state; names, manifests and source-expiry changes participate in deduplication. Display-limit ranges are omitted from CoT's measured `range` attribute. Physical ATAK interpretation and endpoint reachability remain unverified.
+Stock ATAK receives one sensor per parent: the connector selects the first sensor in native sorted ID order. It leaves out `teamOnly` origins, so a picture marker never reaches TAK. It exports only current, synchronized state; names, manifests and source-expiry changes participate in deduplication. Display-limit ranges are omitted from CoT's measured `range` attribute. Physical ATAK interpretation and endpoint reachability remain unverified.
 
 ## Reproduce software evidence
 

@@ -312,16 +312,13 @@ async fn hub_changes_to_a_picture_marker_reach_only_its_team() {
     assert_eq!(sent_since(&state, count), [DRONE_ID, MATE_ID]);
 }
 
-/// A drone can report sensor readings for its own picture marker. The
-/// telemetry collector sends such an object with its marker, picture included.
-#[test]
-fn telemetry_collector_keeps_a_picture_marker_inside_its_team() {
+/// The drone reports its position for its picture marker and an ordinary one.
+fn report_positions(state: &crate::AppState) {
     use r3akt_map_core::sensor::{AltitudeDatum, OriginPosition};
     use r3akt_map_core::sensor_wire::{OriginFixEvent, SensorEvent, encode_origin_sensor_stream};
 
-    let state = with_markers();
     let now = u64::try_from(crate::unix_now_ms()).expect("time");
-    let mut store = RchSqliteStore::open(state_db(&state)).expect("store");
+    let mut store = RchSqliteStore::open(state_db(state)).expect("store");
     let mut unit = store.begin_r3akt_command().expect("unit");
     for (peer, right) in [
         (DRONE, "mission.content.write"),
@@ -357,7 +354,14 @@ fn telemetry_collector_keeps_a_picture_marker_inside_its_team() {
         assert_eq!(changed, [id]);
     }
     unit.commit().expect("commit");
-    drop(store);
+}
+
+/// A drone can report sensor readings for its own picture marker. The
+/// telemetry collector sends such an object with its marker, picture included.
+#[test]
+fn telemetry_collector_keeps_a_picture_marker_inside_its_team() {
+    let state = with_markers();
+    report_positions(&state);
 
     let collected = |id: &str, source: &str| {
         let before = pending_broker_requests(&state_db(&state)).len();
@@ -382,4 +386,73 @@ fn telemetry_collector_keeps_a_picture_marker_inside_its_team() {
     };
     assert_eq!(collected("collect-mate", MATE), [MARKER, PLAIN]);
     assert_eq!(collected("collect-outsider", OUTSIDER), [PLAIN]);
+}
+
+/// The TAK connector polls this list and leaves out what is only for a team.
+#[tokio::test]
+async fn sensor_list_marks_a_picture_marker_as_only_for_its_team() {
+    let state = with_markers();
+    report_positions(&state);
+    let list = crate::sensor_api::list(State(state)).await.expect("list").0;
+    let marked = list["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| (item["originId"].clone(), item["teamOnly"].clone()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        marked,
+        [(json!(MARKER), json!(true)), (json!(PLAIN), json!(false))]
+    );
+}
+
+/// Before #427 a hub change to a picture marker recorded telemetry, which the
+/// TAK connector polls and sends on.
+#[tokio::test]
+async fn restart_removes_telemetry_recorded_earlier_for_picture_markers() {
+    const DELETED: &str = "0123456789abcdef0123456789abcde0";
+    const USER: &str = "0123456789abcdef0123456789abcde1";
+    let state = with_markers();
+    let record_as_before = |marker: &r3akt_map_core::MarkerRecord, event: &str| {
+        state
+            .record_telemetry(
+                &marker.object_destination_hash,
+                crate::marker_telemetry_payload(event, marker),
+                marker.updated_ts_ms / 1000,
+                Some(marker.name.clone()),
+            )
+            .expect("record");
+    };
+    let markers = state.markers.read().expect("markers").clone();
+    record_as_before(&markers[MARKER], "marker.updated");
+    record_as_before(&markers[PLAIN], "marker.updated");
+    // This one is deleted, and the hub kept nothing else about it.
+    let mut deleted = markers[MARKER].clone();
+    deleted.object_destination_hash = DELETED.into();
+    record_as_before(&deleted, "marker.deleted");
+    let position = json!({"location": {"latitude": 1.0, "longitude": 2.0}});
+    state
+        .record_telemetry(USER, position, 1, None)
+        .expect("record");
+
+    let polled = |state: &crate::AppState| {
+        let mut ids = crate::telemetry_entries_for_query(state, 0, None)
+            .expect("telemetry")
+            .iter()
+            .map(|entry| entry["peer_destination"].as_str().expect("id").to_string())
+            .collect::<Vec<_>>();
+        ids.sort();
+        ids
+    };
+    assert_eq!(polled(&state), [DELETED, USER, MARKER, PLAIN]);
+    let db = state_db(&state);
+    drop(state);
+    assert_eq!(polled(&open_state(&db)), [USER, PLAIN]);
+    let stored: i64 = rusqlite::Connection::open(&db)
+        .expect("db")
+        .query_row("SELECT COUNT(*) FROM rch_telemetry_records", [], |row| {
+            row.get(0)
+        })
+        .expect("count");
+    assert_eq!(stored, 2);
 }

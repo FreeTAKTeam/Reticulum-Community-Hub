@@ -31,6 +31,10 @@ pub(super) fn export<S: TakCotSender>(
         .as_array()
         .ok_or("invalid sensor projection")?
     {
+        // A picture marker is for its team; TAK is not part of it.
+        if origin["teamOnly"] == true {
+            continue;
+        }
         // Stock ATAK has one sensor per parent: choose the first ID in native sorted order.
         let Some(sensor) = origin["sensors"].as_array().and_then(|s| s.first()) else {
             continue;

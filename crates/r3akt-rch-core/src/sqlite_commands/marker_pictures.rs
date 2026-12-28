@@ -1,7 +1,7 @@
 //! Picture-marker manifest (r3akt-uas #19): picture ID (LXMF message ID) to
 //! the marker, its stored thumbnail and its reduced image. Image bytes live
 //! in the attachment store; this table only links them.
-use super::super::{Connection, MissionCommandEnvelope, sqlite_table_has_column};
+use super::super::{Connection, MissionCommandEnvelope, TelemetryRecord, sqlite_table_has_column};
 use super::{RchCommandTransaction, RchCoreError, RchSqliteStore, params};
 use r3akt_map_core::MarkerRecord;
 use rusqlite::OptionalExtension;
@@ -127,6 +127,51 @@ impl RchSqliteStore {
             .cloned()
             .collect())
     }
+
+    /// Whether a sensor origin is a picture marker, which only its team may see.
+    pub fn is_picture_marker(&self, origin_id: &str) -> Result<bool, RchCoreError> {
+        Ok(r3akt_map_core::sqlite::get(&self.connection, origin_id)?
+            .is_some_and(|marker| marker.picture.is_some()))
+    }
+
+    /// Removes the telemetry that earlier versions recorded for picture markers
+    /// changed on the hub. The TAK connector sends telemetry on.
+    pub(crate) fn prune_picture_marker_telemetry(&mut self) -> Result<(), RchCoreError> {
+        let records =
+            self.load_payload_rows::<TelemetryRecord>("SELECT payload FROM rch_telemetry_records")?;
+        let transaction = self.connection.transaction()?;
+        for record in records {
+            if is_picture_marker_telemetry(&transaction, &record)? {
+                transaction.execute(
+                    "DELETE FROM rch_telemetry_records WHERE lower(peer_destination) = lower(?1)",
+                    [&record.peer_destination],
+                )?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+}
+
+fn is_picture_marker_telemetry(
+    connection: &Connection,
+    record: &TelemetryRecord,
+) -> Result<bool, RchCoreError> {
+    let metadata = &record.telemetry["custom"]["metadata"];
+    if metadata["object_type"] != "marker" {
+        return Ok(false);
+    }
+    let id = record.peer_destination.to_ascii_lowercase();
+    if let Some(marker) = r3akt_map_core::sqlite::get(connection, &id)? {
+        return Ok(marker.picture.is_some());
+    }
+    // The marker is deleted: its picture row or its type still tells.
+    let has_picture_row = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM rch_marker_pictures WHERE object_destination_hash = ?1)",
+        [&id],
+        |row| row.get(0),
+    )?;
+    Ok(has_picture_row || metadata["marker_type"] == r3akt_map_core::marker_picture::MARKER_TYPE)
 }
 
 impl RchCommandTransaction<'_> {

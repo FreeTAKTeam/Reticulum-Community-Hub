@@ -7,7 +7,7 @@ const DEFAULT_TTL_MS: u64 = 300_000;
 pub(crate) fn openapi() -> Value {
     json!({
         "get":{"summary":"Native R3S origin/sensor projections with source freshness and display geometry.",
-            "responses":{"200":{"description":"Snapshot; geometry and freshness are computed by the native runtime.","content":{"application/json":{"schema":{"type":"object","required":["items","observedAtMs","ttlMs"],"properties":{"items":{"type":"array","items":{"type":"object"}},"observedAtMs":{"type":"integer"},"ttlMs":{"type":"integer"}}}}}}}},
+            "responses":{"200":{"description":"Snapshot; geometry and freshness are computed by the native runtime. An item with teamOnly belongs to a picture marker and must not leave its team, for example to TAK.","content":{"application/json":{"schema":{"type":"object","required":["items","observedAtMs","ttlMs"],"properties":{"items":{"type":"array","items":{"type":"object"}},"observedAtMs":{"type":"integer"},"ttlMs":{"type":"integer"}}}}}}}},
         "post":{"summary":"Explicit operator/TAK update of a sensor on an existing canonical marker.",
             "description":"Uses source milliseconds, immutable writer ownership, nullable altitude/datum, and checked R3S/1 sensor fields. See docs/r3s-telemetry.md for the complete contract. Requires the configured northbound credential.",
             "requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["originId","position","sensor"],"properties":{"originId":{"type":"string","pattern":"^[0-9a-f]{32}$"},"position":{"type":"object","required":["lat","lon","fixAtMs","altitudeDatum"]},"sensor":{"type":"object","required":["sensorId","sampleAtMs","rangeKind"]},"staleAtMs":{"type":["integer","null"]},"manifest":{"type":["object","null"]}}}}}},
@@ -38,9 +38,19 @@ pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Value>, A
         .sensor_origins()
         .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?
         .iter()
-        .map(|o| o.projection(now, ttl))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| ApiError::Internal(e.to_string()))?;
+        .map(|origin| {
+            let mut item = origin
+                .projection(now, ttl)
+                .map_err(|e| ApiError::Internal(e.to_string()))?;
+            // The TAK connector leaves these out: a picture marker stays with its team.
+            item["teamOnly"] = json!(
+                store
+                    .is_picture_marker(&origin.origin_id)
+                    .map_err(|e| ApiError::ServiceUnavailable(e.to_string()))?
+            );
+            Ok(item)
+        })
+        .collect::<Result<Vec<_>, ApiError>>()?;
     Ok(Json(json!({"items":items,"observedAtMs":now,"ttlMs":ttl})))
 }
 #[derive(Deserialize)]

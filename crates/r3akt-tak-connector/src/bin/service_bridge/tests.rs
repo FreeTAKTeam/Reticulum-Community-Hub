@@ -300,3 +300,43 @@ fn lost_committed_http_response_retries_the_same_idempotent_operation() {
 }
 
 mod markers;
+
+#[test]
+fn a_picture_marker_with_sensor_readings_is_not_sent_to_tak() {
+    let origin = |id: &str, lat: f64, team_only: bool| {
+        json!({
+            "originId": id, "originKind": "uav", "label": id, "teamOnly": team_only,
+            "position": {"lat": lat, "lon": -63.0, "altM": null, "altitudeDatum": "unknown",
+                "fixAtMs": 1_793_440_000_000_u64, "speedMps": null, "courseDeg": null, "accuracyM": null},
+            "sensors": [{
+                "state": {"sensorId": "eo-main", "sampleAtMs": 1_793_440_000_000_u64,
+                    "azimuthDeg": 0.0, "elevationDeg": -30.0, "rollDeg": 0.0,
+                    "horizontalFovDeg": 20.0, "verticalFovDeg": 10.0, "slantRangeM": 2000.0,
+                    "rangeKind": "display-limit", "imageNorthDeg": 180.0},
+                "manifest": null, "sourceExpiresAtMs": null,
+                "display": {"stale": false, "positionStale": false, "unsynchronized": false}
+            }]
+        })
+    };
+    let snapshot = json!({"ttlMs": 300_000, "items": [
+        origin("0123456789abcdef0123456789abcdef", 44.5, true),
+        origin("fedcba9876543210fedcba9876543210", 10.25, false),
+    ]});
+    let (url, server) = crate::tests::spawn_rch_server(1, move |request| {
+        assert!(request.starts_with("GET /Sensors"));
+        snapshot.to_string()
+    });
+    let client = RchNorthboundClient::new(&url, None).expect("client");
+    let sender = RetrySender {
+        fail: Arc::new(AtomicBool::new(false)),
+        sent: Arc::new(Mutex::new(Vec::new())),
+    };
+    let mut service = TakService::new(TakConnectionConfig::default(), 4, sender.clone());
+    service.start();
+    sensors::export(&client, &mut service, &mut SeenEntries::default()).expect("export");
+    service.flush_once().expect("flush");
+    let sent = sender.sent.lock().expect("sent");
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].contains("10.25"), "{sent:?}");
+    server.join().expect("server");
+}
