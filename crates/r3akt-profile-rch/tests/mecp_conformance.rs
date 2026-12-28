@@ -8,10 +8,6 @@ const CASES: &str = include_str!("mecp/tests.json");
 
 /// Titles of the cases the decoder does not pass yet. Remove a title when its case passes.
 const KNOWN_FAILURES: &[&str] = &[
-    "Timestamp: out-of-range values are skipped and the first valid one is used",
-    "Timestamp: an out-of-range value is not decoded",
-    "Timestamp: an hour above 23 is not decoded",
-    "Timestamp: a minute above 59 is not decoded",
     "Timestamp: a three-digit value implies a leading zero hour",
     "Timestamp: trailing punctuation is a boundary",
     "Reference: trailing punctuation is a boundary",

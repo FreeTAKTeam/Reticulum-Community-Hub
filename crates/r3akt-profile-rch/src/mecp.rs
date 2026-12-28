@@ -253,6 +253,14 @@ fn is_app_designator(token: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// MECP v1.6.0 §6.1 timestamp in its `@HHMM` form: hour `00`–`23`, minute `00`–`59`.
+fn is_timestamp(value: &str) -> bool {
+    value.len() == 4
+        && value.bytes().all(|byte| byte.is_ascii_digit())
+        && &value[..2] <= "23"
+        && &value[2..] <= "59"
+}
+
 fn parse_token_u16_prefix(token: &str, suffix: &str) -> Option<u16> {
     token
         .strip_suffix(suffix)
@@ -342,8 +350,8 @@ pub fn decode_mecp_message(input: &str) -> Result<DecodedMecpMessage, RchProfile
             continue;
         }
         if let Some(value) = token.strip_prefix('@') {
-            if value.len() == 4 && value.chars().all(|item| item.is_ascii_digit()) {
-                extras.timestamp = Some(value.to_string());
+            if is_timestamp(value) {
+                extras.timestamp.get_or_insert_with(|| value.to_string());
             } else if (2..=3).contains(&value.len())
                 && value.chars().all(|item| item.is_ascii_alphabetic())
             {
