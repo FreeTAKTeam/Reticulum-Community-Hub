@@ -1,7 +1,7 @@
-# RCH v3.0.0-rc.6
+# RCH v3.0.0
 
-RCH 3.0 Release Candidate 6 packages the Rust server, shared web interface,
-Tauri desktop shell, and separate TAK service for integration and evaluation.
+RCH 3.0.0 is the first full release of the Rust edition. It packages the Rust
+server, shared web interface, Tauri desktop shell, and separate TAK service.
 The Python 2.9.x maintenance line remains on `rch-python`.
 
 ## Packages
@@ -126,7 +126,7 @@ Behaviour that changes on upgrade:
   chat line. It holds no position.
 - Day mode was not checked in the desktop app.
 
-RC6 is a prerelease. Full-matrix package checks do not by themselves qualify
+Full-matrix package checks do not by themselves qualify
 physical radios, external Reticulum or TAK peers, native desktop interaction,
 production deployments, or sustained load and long-soak operation.
 
@@ -134,7 +134,7 @@ production deployments, or sustained load and long-soak operation.
 
 The Linux desktop's Tauri/GTK stack uses `glib` 0.18.5, which has an
 [unsound string-variant iterator](https://rustsec.org/advisories/RUSTSEC-2024-0429).
-RCH and the locked Linux desktop dependency sources inspected for RC1 and unchanged in RC6 do not
+RCH and the locked Linux desktop dependency sources inspected for RC1 and unchanged in 3.0.0 do not
 directly reference the affected iterator; native runtime exposure has not been
 fully qualified. The desktop lockfile also contains unmaintained transitive
 crates.
