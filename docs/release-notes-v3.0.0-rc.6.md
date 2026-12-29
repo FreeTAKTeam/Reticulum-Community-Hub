@@ -17,8 +17,8 @@ Debian package include the UI, RCH server, TAK service, and matching ZeroMQ
 `reticulumd`. Desktop packages include the same service sidecars. The TAK
 service is not started automatically by the desktop shell.
 
-The SDK and daemon use Fabric (formerly LXMF-rs) 0.22.0 at the v0.22.0 tag
-commit `4e4789f8450d2ecb210d7a3d956156f3abbb8638`. See the
+The SDK and daemon use Fabric (formerly LXMF-rs) 0.23.0 at the v0.23.0 tag
+commit `de0d7cf767086aa4515390f24f97613db112078d`. See the
 [runtime baseline](../config/lxmf-runtime-baseline.json).
 
 ## Changes since RC5
@@ -51,19 +51,27 @@ commit `4e4789f8450d2ecb210d7a3d956156f3abbb8638`. See the
 - A message with a private-use `U` code or an unknown category is no longer
   rejected. Before, one such code also lost the severity and the other codes of
   the message (#443).
-- 18 more MECP v1.6.0 codes have a label, and the mission log shows every code
-  of a message (#443).
-- The decoder runs against the MECP v1.6.0 conformance suite. 66 of its 162
-  cases still differ and are listed in the test (#439, #443).
+- More MECP codes have a label, and the mission log shows every code of a message
+  (#443).
+- The hub decodes MECP with the same Rust crate as REM. It passes all 167 cases
+  of the MECP v1.6.1 conformance suite; RCH's own decoder failed 66 of the 162 in
+  v1.6.0 (#448).
 
-**Fabric 0.22.0**
+**File downloads**
+
+- A phone whose clock is up to 60 seconds ahead of the hub's can download files.
+  With RC5, being about a second ahead was enough to make every download fail
+  ([Fabric #899](https://github.com/FreeTAKTeam/LXMF-rs/pull/899)).
+
+**Message delivery**
 
 - A message that was refused because the recipient's connection had just dropped
   is sent again when the recipient reconnects. Before, it could stay stuck.
 - A hub that uses its own propagation node no longer refuses its own messages
   with `invalid propagation stamp`.
-- See the
-  [Fabric 0.22.0 notes](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.22.0).
+- See the notes of Fabric
+  [0.22.0](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.22.0) and
+  [0.23.0](https://github.com/FreeTAKTeam/LXMF-rs/releases/tag/v0.23.0).
 
 ## Included capabilities
 
@@ -97,6 +105,10 @@ Behaviour that changes on upgrade:
   set in `[propagation_node]` of its configuration, so any sender can store
   messages there. Its storage limits still apply. Set `stamp_cost = 22.5` to keep
   the cost of RC5.
+- API clients: the `mecp` object keeps its shape, but some values follow the MECP
+  specification now. `references` holds at most one tag, in lower case. The first
+  valid value of a kind counts, not the last. A callsign with a hyphen stays in
+  the text, and a code in lower case is not a code.
 - From RC5 there is no database migration. From RC4 or older, the first start
   migrates the database to schema 12; read the
   [RC5 upgrade notes](release-notes-v3.0.0-rc.5.md#upgrade-and-qualification)
@@ -106,6 +118,10 @@ Behaviour that changes on upgrade:
 
 ## Known limits
 
+- A phone whose clock is behind the hub's can't download files right after the
+  hub restarts, for as many seconds as it is behind.
+- An MECP message with more than one line isn't valid MECP. It keeps its severity
+  and codes and gets a warning.
 - Renaming a picture marker on the hub can still send its new name to TAK as a
   chat line. It holds no position.
 - Day mode was not checked in the desktop app.

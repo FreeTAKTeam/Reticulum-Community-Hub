@@ -19,7 +19,7 @@ permissions:
   contents: write
 
 env:
-  LXMF_REF: 4e4789f8450d2ecb210d7a3d956156f3abbb8638
+  LXMF_REF: de0d7cf767086aa4515390f24f97613db112078d
   RUSTUP_TOOLCHAIN: "1.99.1"
 
 jobs:
