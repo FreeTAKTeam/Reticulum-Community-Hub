@@ -3,7 +3,7 @@
 The Rust packaging line now has two release package shapes:
 
 - Server package: deployable `r3akt-rch-server` binary, `r3akt-tak-service`
-  binary, checksum-recorded Fabric `0.22.0` `reticulumd` binary with ZeroMQ
+  binary, checksum-recorded Fabric `0.23.0` `reticulumd` binary with ZeroMQ
   support, mandatory ZeroMQ southbound configuration, shared UI bundle, service
   helper files, config templates, and checksums. Current release CI builds
   Windows x64, macOS x64, macOS arm64, Linux AMD64, and Linux Raspberry Pi 64
@@ -50,7 +50,7 @@ Local desktop builds normally compile `reticulumd` from the sibling
 `LXMF-rs` checkout. Set `RCH_RETICULUMD_BINARY` to an absolute, validated
 binary from the matching Fabric source when that checkout is intentionally
 dirty. Hosted packages use the pinned source commit
-`4e4789f8450d2ecb210d7a3d956156f3abbb8638` for SDK 0.22.0. The Rust library
+`de0d7cf767086aa4515390f24f97613db112078d` for SDK 0.23.0. The Rust library
 dependencies resolve that immutable revision without requiring a sibling
 checkout; a local daemon build still uses the documented sibling layout.
 
@@ -77,7 +77,7 @@ Pull request quality control is handled by
 `.github/workflows/rust-pr-quality.yml`. It runs Rust 1.99.1 formatting, clippy,
 locked workspace tests, release builds for the server and TAK service, and
 `cargo audit`; the workspace minimum Rust version is 1.89 for the paired LXMF
-0.22.0 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
+0.23.0 / rusqlite 0.41.1 dependencies. The current source-built baseline is owned
 by `config/lxmf-runtime-baseline.json`; published preview details above remain
 historical package records.
 

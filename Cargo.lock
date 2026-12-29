@@ -1222,8 +1222,8 @@ checksum = "953f07c43838f8e6f9758cab68bf5bed85465e7587ebe0b823f1bcd81978ad3a"
 
 [[package]]
 name = "lxmf-propagation"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "hex",
  "hkdf",
@@ -1239,16 +1239,16 @@ dependencies = [
 
 [[package]]
 name = "lxmf-reference"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "lxmf-sdk"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "hex",
  "hmac",
@@ -1267,8 +1267,8 @@ dependencies = [
 
 [[package]]
 name = "lxmf-wire"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
@@ -1666,8 +1666,8 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "r3akt-event-broker"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "hex",
  "hmac",
@@ -1934,8 +1934,8 @@ dependencies = [
 
 [[package]]
 name = "rdo-core"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "ed25519-dalek",
  "log",
@@ -1988,8 +1988,8 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reticulum-rs-core"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "aes",
  "atomicwrites",
@@ -2009,8 +2009,8 @@ dependencies = [
 
 [[package]]
 name = "reticulum-rs-rpc"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "base64 0.22.1",
  "ciborium",
@@ -2037,8 +2037,8 @@ dependencies = [
 
 [[package]]
 name = "reticulum-rs-transport"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -2075,8 +2075,8 @@ dependencies = [
 
 [[package]]
 name = "reticulum-rs-zeromq"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "async-trait",
  "asynchronous-codec",
@@ -2128,8 +2128,8 @@ dependencies = [
 
 [[package]]
 name = "rpp-core"
-version = "0.22.0"
-source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=4e4789f8450d2ecb210d7a3d956156f3abbb8638#4e4789f8450d2ecb210d7a3d956156f3abbb8638"
+version = "0.23.0"
+source = "git+https://github.com/FreeTAKTeam/LXMF-rs.git?rev=de0d7cf767086aa4515390f24f97613db112078d#de0d7cf767086aa4515390f24f97613db112078d"
 dependencies = [
  "log",
  "rand_core 0.6.4",
