@@ -55,11 +55,11 @@ A hub can serve a local group, operate across several Reticulum interfaces, or p
 
 RCH is being rewritten in Rust for the 3.0 product line. The current workspace contains the Rust server, shared domain crates, the Reticulum/LXMF transport adapter, the web and desktop application, and a separate TAK connector service.
 
-The Rust edition is release candidate software. Use it for testing, integration
-work, and community evaluation. Review the release notes before using it for
-unattended or safety-critical deployments.
+RCH 3.0.0 is the first full release of the Rust edition. Review the known limits
+and qualification notes in the release notes before using it for unattended or
+safety-critical deployments.
 
-The [v3.0.0-rc.6 release candidate](docs/release-notes-v3.0.0-rc.6.md) targets
+The [v3.0.0 release](docs/release-notes-v3.0.0.md) targets
 server packages for Windows x64, macOS x64 and arm64, Linux AMD64, and Linux
 Raspberry Pi 64, plus Windows x64 and Linux x64 desktop packages. It pairs the
 Fabric (formerly LXMF-rs) 0.23.0 SDK and daemon with immutable source revision
@@ -89,7 +89,7 @@ The simplest route is to use a package from
 [GitHub Releases](https://github.com/FreeTAKTeam/Reticulum-Community-Hub/releases).
 On a supported Debian or Ubuntu AMD64 host, download the `.deb` and its
 `.sha256` file, verify the checksum, then install it with
-`sudo apt install ./rch-server_3.0.0.rc.6-1_amd64.deb`. Configure
+`sudo apt install ./rch-server_3.0.0-1_amd64.deb`. Configure
 `/etc/rch` before explicitly enabling services; installation does not start
 them. See [the packaging instructions](packaging/README.md#debian-amd64-installation)
 for configuration, upgrade preservation and startup. Server archives and
